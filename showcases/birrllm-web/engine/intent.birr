@@ -1,0 +1,122 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# intent.birr — BirrLLM Alpha1 query understanding: intent classification with domain
+# hints and confidence. Deterministic, rule-grounded, no cloud calls.
+# Astaghfirullaaha wa atoobu ilayh.
+
+import _text from "./text.birr"
+
+set QURAN_WORDS to ["quran", "koran", "surah", "ayah", "ayaat", "verse", "verses", "recite", "recitation", "wahy", "revelation", "mushaf", "juz"]
+set HADITH_WORDS to ["hadith", "hadeeth", "sunnah", "sunna", "narrated", "narration", "bukhari", "muslim", "tirmidhi", "abudawud", "abu dawud", "nasai", "ibnmajah", "ibn majah", "malik", "muwatta", "nawawi", "qudsi", "isnad", "chain of narrators"]
+set FAITH_WORDS to ["allah", "islam", "muslim", "iman", "tawheed", "tawhid", "shirk", "salah", "salat", "prayer", "pray", "zakat", "zakah", "sawm", "fasting", "fast", "hajj", "umrah", "wudu", "ghusl", "tayammum", "fiqh", "halal", "haram", "makruh", "sunnah", "dua", "supplication", "dhikr", "tasbih", "ramadan", "eid", "sadaqah", "khums", "aqeedah", "aqidah", "shariah", "sharia", "seerah", "sirah", "sahaba", "tabieen", "scholar", "ulama", "mufti", "fatwa", "nikah", "marriage", "talaq", "divorce", "inheritance", "mirath", "riba", "usury", "riba-free", "imasjid", "mosque", "imam", "khutbah", "jumuah", "taraweeh", "qiyam", "tahajjud", "sujood", "rukuk", "adhan", "iqamah", "aisha", "abu bakr", "umar", "uthman", "ali", "khadija", "prophet", "messenger", "rasul", "nabi", "muhammad", "messengers", "angels", "jannah", "paradise", "jahannam", "hell", "akhirah", "hereafter", "qiyamah", "day of judgment", "destiny", "qadar", "khalifa", "khalifah", "caliph", "ummah", "muslims", "kafir", "kufr", "munafiq", "hypocrite", "tawakkul", "sabr", "patience", "shukr", "gratitude", "ikhlas", "sincerity", "taqwa", "god-conscious", "piety", "barakah", "blessing", "rizq", "provision", "sustenance", "dunya", "akhirah"]
+set CODE_WORDS to ["code", "coding", "program", "function", "class", "script", "app", "application", "algorithm", "api", "library", "framework", "database", "sql", "query", "html", "css", "javascript", "python", "kotlin", "java", "typescript", "birrscript", "birrscript.", "compile", "compile", "debug", "refactor", "test", "unit test", "regex", "json", "http", "server", "endpoint", "react", "next.js", "android", "flutter", "swift"]
+set WRITE_WORDS to ["write", "create", "build", "generate", "implement", "make", "develop", "design", "construct", "produce", "draft", "compose", "show me", "give me", "provide"]
+set MATH_WORDS to ["calculate", "compute", "sum", "total", "average", "percentage", "percent", "%", "convert", "multiply", "divide", "add", "subtract", "square", "cube", "sqrt", "square root", "power", "factorial", "gcd", "lcm", "prime", "modulo", "remainder", "interest", " zakat", "nisab", "installment", "loan", "compound", "simple interest", "km", "mile", "miles", "kg", "pound", "pounds", "celsius", "fahrenheit", "meter", "feet", "liter", "gallon", "gram", "ounce"]
+set IDENTITY_PATTERNS to ["who are you", "what are you", "what is your name", "your name", "who made you", "who built you", "what model are you", "are you an ai", "are you chatgpt", "are you claude", "tell me about yourself", "introduce yourself", "what can you do", "your capabilities", "how do you work", "birrllm"]
+set GREETING_WORDS to ["salaam", "salam", "assalamu", "as-salamu", "hello", "hi ", "hey", "greetings", "good morning", "good evening", "marhaba", "ahlan"]
+set MEMORY_WORDS to ["my name is", "i am called", "call me", "remember that", "remember this", "i like", "i love", "i prefer", "i live in", "my favorite", "my favourite", "i am years old", "who am i", "what is my name", "what do you know about me"]
+
+function containsAny with s, words doing
+  for each w in words do
+    if s contains w then
+      return true
+    end if
+  end for
+  return false
+end function
+
+function countAny with s, words doing
+  set n to 0
+  for each w in words do
+    if s contains w then
+      set n to n plus 1
+    end if
+  end for
+  return n
+end function
+
+function looksMath with s doing
+  # digits with operators, or explicit math words
+  set hasOp to false
+  for each op in [" plus ", " minus ", " times ", " divided by ", "+", "-", "*", "/", "% of", "^"] do
+    if s contains op then
+      set hasOp to true
+      break
+    end if
+  end for
+  set digits to []
+  for each ch in s.chars() do
+    if ord(ch) >= 48 and ord(ch) <= 57 then
+      digits.push(ch)
+    end if
+  end for
+  if hasOp and len(digits) > 0 then
+    return true
+  end if
+  return containsAny(s, MATH_WORDS)
+end function
+
+function classify with rawQuery doing
+  set s to " {rawQuery.lower()} "
+  set out to {kind: "chat", domains: nothing, confidence: 0.5}
+
+  for each p in IDENTITY_PATTERNS do
+    if s.contains(p) then
+      return {kind: "identity", domains: nothing, confidence: 0.98}
+    end if
+  end for
+
+  if containsAny(s, GREETING_WORDS) and len(_text.tokenize(rawQuery)) <= 4 then
+    return {kind: "greeting", domains: nothing, confidence: 0.9}
+  end if
+
+  if containsAny(s, MEMORY_WORDS) then
+    return {kind: "memory", domains: nothing, confidence: 0.85}
+  end if
+
+  set qN to countAny(s, QURAN_WORDS)
+  set hN to countAny(s, HADITH_WORDS)
+  set fN to countAny(s, FAITH_WORDS)
+  set cN to countAny(s, CODE_WORDS)
+  set wN to countAny(s, WRITE_WORDS)
+
+  # explicit Qur'an reference: "Quran 2:255", "surah al-fatiha", "ayah 255"
+  set refQuran to false
+  if s contains "quran" and (s contains ":" or (s contains "surah") or (s contains "ayah")) then
+    set refQuran to true
+  end if
+
+  if looksMath(s) and cN == 0 then
+    return {kind: "math", domains: nothing, confidence: 0.9}
+  end if
+
+  if (cN > 0 and (wN > 0 or containsAny(s, ["how do i", "how to", "example of", "snippet"]))) or (s contains "write" and s contains "code") then
+    return {kind: "code", domains: ["coding", "curated"], confidence: 0.85}
+  end if
+
+  if qN > 0 or refQuran then
+    return {kind: "quran", domains: ["quran-en", "quran-ar", "quran-translit", "curated"], confidence: 0.9}
+  end if
+
+  if hN > 0 then
+    return {kind: "hadith", domains: ["hadith-en", "hadith-ar", "curated"], confidence: 0.9}
+  end if
+
+  if fN > 0 then
+    set domains to ["hadith-en", "quran-en", "curated", "quran-ar", "wiki"]
+    return {kind: "faith", domains: domains, confidence: 0.8}
+  end if
+
+  # knowledge questions
+  if containsAny(s, ["what is", "what are", "who is", "who was", "when did", "when was", "where is", "where was", "why does", "why is", "how does", "explain", "define", "tell me about", "history of", "meaning of"]) then
+    return {kind: "knowledge", domains: ["wiki", "knowledge", "curated", "trivia"], confidence: 0.75}
+  end if
+
+  return {kind: "chat", domains: ["curated", "wiki", "knowledge"], confidence: 0.4}
+end function
+
+# Astaghfirullaaha wa atoobu ilayh.

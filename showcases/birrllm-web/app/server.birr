@@ -1,0 +1,195 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# server.birr — THE ENTIRE birrllm-web application, written in BirrScript.
+# Routes, JSON API, session rate limiting, security headers, static assets, and the
+# BirrLLM Alpha1 engine wired to robust per-session memory. No TypeScript app logic.
+# Astaghfirullaaha wa atoobu ilayh.
+
+import web from "std/webserver"
+import _json from "std/json"
+import _fs from "std/fs"
+import _env from "std/env"
+import all from "../engine/birrllm.birr"
+
+# ---------- configuration ----------
+set PORT to 3000
+set portEnv to _env.get("PORT")
+if portEnv != nothing then
+  set PORT to int(portEnv)
+end if
+
+set STORE_PATH to _env.get("BIRR_STORE")
+if STORE_PATH == nothing then
+  set STORE_PATH to "store/birr-knowledge.db"
+end if
+set MEMORY_PATH to "store/birrllm-memory.db"
+
+set INDEX_HTML to _fs.readText("app/static/index.html")
+
+# ---------- engine ----------
+set engine to new BirrLLMAlpha1(STORE_PATH)
+engine.attachMemory(MEMORY_PATH)
+set startedAt to timestamp()
+
+# ---------- production guardrails ----------
+# simple per-session rate limit: max requests per rolling minute
+set rateBuckets to {}
+set RATE_LIMIT to 30
+set MAX_BODY to 8000
+
+function rateLimited with session doing
+  set nowMin to timestamp() / 60000
+  set key to "{session}:{nowMin}"
+  set cur to rateBuckets.getOrDefault(key, 0)
+  if cur >= RATE_LIMIT then
+    return true
+  end if
+  rateBuckets.put(key, cur plus 1)
+  # prune old buckets occasionally
+  if len(rateBuckets) > 512 then
+    set stale to []
+    for each k in rateBuckets.keys() do
+      set parts to k.split(":")
+      if int(parts[len(parts) minus 1]) < nowMin then
+        stale.push(k)
+      end if
+    end for
+    for each k in stale do
+      rateBuckets.remove(k)
+    end for
+  end if
+  return false
+end function
+
+function securityHeaders doing
+  return {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'"
+  }
+end function
+
+function htmlResponse with body, status defaulting to 200 doing
+  set h to securityHeaders()
+  return {html: body, status: status, headers: h}
+end function
+
+function jsonResponse with obj, status defaulting to 200 doing
+  set h to securityHeaders()
+  return {json: obj, status: status, headers: h}
+end function
+
+function safeStatic with name doing
+  # prevent path traversal: allow only whitelisted asset names
+  if name == "app.js" then
+    return _fs.readText("app/static/app.js")
+  end if
+  if name == "styles.css" then
+    return _fs.readText("app/static/styles.css")
+  end if
+  return nothing
+end function
+
+# ---------- API handlers ----------
+function handleChat with bodyText doing
+  if len(bodyText) > MAX_BODY then
+    return jsonResponse({ok: false, error: "message too long"}, 413)
+  end if
+  set parsed to nothing
+  try
+    set parsed to _json.parse(bodyText)
+  catch e
+    set parsed to nothing
+  end try
+  if parsed == nothing or parsed.message == nothing then
+    return jsonResponse({ok: false, error: "send JSON: {message, session}"}, 400)
+  end if
+  set session to "anon"
+  if parsed.session != nothing and parsed.session is a String then
+    set session to parsed.session[0 until 64]
+  end if
+  if rateLimited(session) then
+    return jsonResponse({ok: false, error: "rate limit exceeded; please slow down"}, 429)
+  end if
+  set r to engine.ask(parsed.message, session)
+  set cites to []
+  for each c in r.citations do
+    cites.push({ref: c.ref, edition: c.edition, domain: c.domain})
+  end for
+  return jsonResponse({ok: true, answer: r.answer, citations: cites,
+    intent: r.intent, confidence: r.confidence, latencyMs: r.latencyMs, session: session})
+end function
+
+function handleStats doing
+  set stats to engine.stats()
+  set memStats to {turns: 0, facts: 0, sessions: 0}
+  if engine.memory != nothing then
+    set memStats to engine.memory.stats()
+  end if
+  return jsonResponse({ok: true, engine: engine.name, version: engine.version,
+    store: stats, memory: memStats, uptimeSeconds: (timestamp() minus startedAt) / 1000.0})
+end function
+
+# ---------- request router ----------
+function route with req doing
+  set path to req.path
+
+  if path == "/" then
+    return htmlResponse(INDEX_HTML)
+  end if
+
+  if path.startsWith("/static/") then
+    set asset to path[8 until len(path)]
+    set body to safeStatic(asset)
+    if body == nothing then
+      return jsonResponse({ok: false, error: "not found"}, 404)
+    end if
+    set h to securityHeaders()
+    set ctype to "text/plain; charset=utf-8"
+    if asset.endsWith(".js") then
+      set ctype to "application/javascript; charset=utf-8"
+    end if
+    if asset.endsWith(".css") then
+      set ctype to "text/css; charset=utf-8"
+    end if
+    h.put("content-type", ctype)
+    return {body: body, status: 200, headers: h}
+  end if
+
+  if path == "/health" then
+    return jsonResponse({ok: true, status: "healthy"})
+  end if
+
+  if path == "/api/stats" then
+    return handleStats()
+  end if
+
+  if path == "/api/chat" then
+    if req.method != "POST" then
+      return jsonResponse({ok: false, error: "POST required"}, 405)
+    end if
+    return handleChat(req.body)
+  end if
+
+  return jsonResponse({ok: false, error: "not found"}, 404)
+end function
+
+function handler with req doing
+  set res to nothing
+  try
+    set res to route(req)
+  catch e
+    set msg to "internal error: {e}"
+    set res to jsonResponse({ok: false, error: msg}, 500)
+  end try
+  return res
+end function
+
+set server to web.serve({port: PORT}, handler)
+print "birrllm-web (BirrScript) listening on port {server.port} — BismiLLAH"
+print "store: {STORE_PATH}"

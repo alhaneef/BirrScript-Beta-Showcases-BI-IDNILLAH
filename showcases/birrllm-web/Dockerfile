@@ -1,8 +1,9 @@
-# BismiLLAH Ar-Rahman Ar-Roheem. Generated for Render deployment.
-FROM node:20-alpine
+# BismiLLAH Ar-Rahman Ar-Roheem. birrllm-web on Render (bun host).
+FROM oven/bun:1
 WORKDIR /app
-COPY package.json ./
-RUN npm install --omit=dev
 COPY . .
+ENV PORT=3000
+# build the compact knowledge store from jsDelivr-hosted authentic sources at image build
+RUN bash tools/build-store.sh || echo "store build skipped; engine still serves curated packs"
 EXPOSE 3000
-CMD ["npm", "start"]
+CMD ["bun", "bootstrap.ts"]

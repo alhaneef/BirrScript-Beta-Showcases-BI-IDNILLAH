@@ -1,27 +1,15 @@
 {
   "name": "birrllm-web",
-  "version": "1.0.0",
-  "description": "BismiLLAH. BirrLLM Alpha1 fullstack web showcase: streaming grounded chat over the fully offline knowledge engine, with citations, agentic tools and memory. Production grade, Render-ready. Astaghfirullaaha wa atoobu ilayh.",
+  "version": "2.0.0",
+  "description": "BismiLLAH. birrllm-web: LLM fullstack web app fully written in BirrScript — BirrLLM Alpha1 offline grounded chat with citations, memory, and tools. Astaghfirullaaha wa atoobu ilayh.",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "tsx server.ts",
-    "dev": "tsx watch server.ts",
-    "test": "bun test ./tests/web.test.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
-  },
-  "dependencies": {
-    "@hono/node-server": "^1.13.0",
-    "hono": "^4.6.0",
-    "tsx": "^4.19.0"
-  },
-  "devDependencies": {
-    "@types/bun": "^1.1.0",
-    "@types/node": "^20.14.0",
-    "typescript": "^5.6.0"
+    "start": "bun bootstrap.ts",
+    "dev": "bun bootstrap.ts",
+    "build:store": "bash tools/build-store.sh"
   },
   "engines": {
-    "node": ">=18"
-  },
-  "license": "MIT"
+    "bun": ">=1.1"
+  }
 }

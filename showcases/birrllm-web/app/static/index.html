@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="BirrLLM Alpha1 — fully offline knowledge-grounded Islamic AI assistant running on BirrScript">
+  <title>BirrLLM Alpha1 — Offline Grounded AI</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">﷽</div>
+        <div>
+          <h1>BirrLLM Alpha1</h1>
+          <p class="tagline">Fully offline · knowledge-grounded · built in BirrScript</p>
+        </div>
+      </div>
+      <div class="status" id="statusChip" role="status" aria-label="engine status">
+        <span class="dot"></span><span id="statusText">connecting…</span>
+      </div>
+    </header>
+
+    <main class="chat" id="chat" aria-live="polite" aria-label="conversation">
+      <div class="msg assistant welcome">
+        <div class="bubble">
+          <p><strong>BismiLLAH — Assalamu alaykum.</strong> I am BirrLLM Alpha1, running fully offline on this server.</p>
+          <p>Ask me about the Glorious Qur'an, authentic hadith, deen, world knowledge, code, or calculations — I cite my sources and admit honestly when I am not grounded, BI'IDNILLAH.</p>
+          <div class="suggestions">
+            <button data-q="What does the Quran say about patience?">Qur'an on patience</button>
+            <button data-q="Quran 2:255">Recite Ayat al-Kursi</button>
+            <button data-q="A hadith about intentions">Hadith on intentions</button>
+            <button data-q="17 times 23">Try my calculator</button>
+            <button data-q="Who are you?">Who am I?</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <form class="composer" id="composer" autocomplete="off">
+      <label class="sr-only" for="input">Your message</label>
+      <textarea id="input" rows="1" placeholder="Ask anything… (e.g. What does the Quran say about honesty?)" maxlength="4000"></textarea>
+      <button type="submit" id="send" aria-label="send message">Send</button>
+    </form>
+
+    <footer class="foot">
+      <p>BirrLLM Alpha1 · answers are grounded in cited sources; fiqh questions deserve a qualified scholar · nothing leaves this machine</p>
+    </footer>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
