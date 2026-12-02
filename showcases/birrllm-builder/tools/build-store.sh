@@ -14,6 +14,12 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 RAW="$HERE/.raw-store"
 mkdir -p "$RAW/quran" "$RAW/hadith"
 
+# prefer vendored seed data (offline-deterministic builds), fetch anything missing
+if [ -d "$HERE/tools/seed" ]; then
+  cp -n "$HERE/tools/seed/quran/"*.json "$RAW/quran/" 2>/dev/null || true
+  cp -n "$HERE/tools/seed/hadith/"*.json "$RAW/hadith/" 2>/dev/null || true
+fi
+
 fetch() { curl -sL --retry 3 --max-time 120 -A "BirrLLM-corpus/1.0" "$1" -o "$2"; }
 
 echo "[build-store] fetching Qur'an editions (Arabic core + English core + tafsir)"
