@@ -1,0 +1,21 @@
+{
+  "appName": "barakah-tracker",
+  "language": "web-static",
+  "features": [
+    "tracker"
+  ],
+  "tagline": "Tracker with local storage and totals - offline and private.",
+  "rationale": [
+    "Language target: web-static (detected from the prompt).",
+    "Features planned: tracker - each is implemented as complete, runnable code.",
+    "Design grounded in BirrLLM Alpha1 knowledge: net:bluetooth.",
+    "Storage is local-only (localStorage / device files): nothing leaves the device, in line with amanah and privacy."
+  ],
+  "prompt": "Build an expense and sadaqah tracker web app called barakah-tracker",
+  "grounding": [
+    {
+      "id": "net:bluetooth",
+      "source": "Standard networking and security knowledge"
+    }
+  ]
+}

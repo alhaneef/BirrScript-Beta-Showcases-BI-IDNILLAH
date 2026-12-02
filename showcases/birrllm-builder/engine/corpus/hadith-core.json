@@ -1,0 +1,156 @@
+{
+  "pack": "hadith-core",
+  "description": "BismiLLAH. Core authentic hadith pack from Sahih al-Bukhari, Sahih Muslim, and theauthenticated Sunan collections, with narrator and citation. Only well-established, widely-cited narrations are included; extend via additional packs.",
+  "entries": [
+    {
+      "id": "hadith:niyyat",
+      "topics": ["intention", "niyyah", "actions", "deeds", "beginning"],
+      "text": "The Messenger of Allah (peace and blessings be upon him) said: Actions are but by intentions, and every person will get what he intended. So whoever emigrated for Allah and His Messenger, his emigration was for Allah and His Messenger; and whoever emigrated for worldly gain or to marry a woman, his emigration was for that for which he emigrated.",
+      "source": "Sahih al-Bukhari 1, Sahih Muslim 1907 - narrated by Umar ibn al-Khattab"
+    },
+    {
+      "id": "hadith:deen-nasihah",
+      "topics": ["religion", "advice", "sincerity", "nasihah"],
+      "text": "The Messenger of Allah (peace be upon him) said: The religion is sincere advice (an-nasihah). We said: To whom? He said: To Allah, to His Book, to His Messenger, and to the leaders of the Muslims and their common folk.",
+      "source": "Sahih Muslim 55 - narrated by Tamim ad-Dari"
+    },
+    {
+      "id": "hadith:brotherhood",
+      "topics": ["brotherhood", "brother", "wishing", "love", "complete faith"],
+      "text": "The Messenger of Allah (peace be upon him) said: None of you truly believes until he loves for his brother what he loves for himself.",
+      "source": "Sahih al-Bukhari 13, Sahih Muslim 45 - narrated by Anas ibn Malik"
+    },
+    {
+      "id": "hadith:farwell-equality",
+      "topics": ["equality", "blood", "property", "honor", "sacred", "human dignity"],
+      "text": "Part of the Farewell Sermon: Indeed your blood, your property, and your honor are sacred to one another, like the sanctity of this day of yours, in this month of yours, in this land of yours. Let him who is present convey it to him who is absent.",
+      "source": "Sahih al-Bukhari 67, Sahih Muslim 1679 - narrated by Abu Bakrah"
+    },
+    {
+      "id": "hadith:charity-halal",
+      "topics": ["charity", "sadaqah", "earnings", "halal", "growth"],
+      "text": "The Messenger of Allah (peace be upon him) said: If a person spends from his honestly-earned money on his family, expecting reward from Allah, it is charity for him.",
+      "source": "Sahih al-Bukhari 53 - narrated by Abu Mas'ud al-Ansari"
+    },
+    {
+      "id": "hadith:smile",
+      "topics": ["smile", "charity", "kindness", "cheerfulness"],
+      "text": "The Messenger of Allah (peace be upon him) said: Your smile in the face of your brother is charity.",
+      "source": "Jami' at-Tirmidhi 1956 - narrated by Abu Dharr"
+    },
+    {
+      "id": "hadith:best-islam",
+      "topics": ["best islam", "feeding", "greeting", "peace", "salah", "night prayer"],
+      "text": "The Messenger of Allah (peace be upon him) was asked: Which Islam is best? He said: Feeding others and greeting those you know and those you do not know.",
+      "source": "Sahih al-Bukhari 12 - narrated by Abdullah ibn Amr"
+    },
+    {
+      "id": "hadith:strong-believer",
+      "topics": ["strength", "strong believer", "better", "resilience", "patience"],
+      "text": "The Messenger of Allah (peace be upon him) said: The strong believer is better and more beloved to Allah than the weak believer, while there is good in both. Be keen on what benefits you, seek help from Allah, and do not be helpless. If something befalls you, do not say: If only I had done such-and-such; rather say: Allah has decreed and what He wills He does - for if only opens the work of Shaytan.",
+      "source": "Sahih Muslim 2664 - narrated by Abu Hurayrah"
+    },
+    {
+      "id": "hadith:knowledge-beneficial",
+      "topics": ["knowledge", "ilm", "beneficial knowledge", "learning", "three deeds"],
+      "text": "The Messenger of Allah (peace be upon him) said: When a man dies, his deeds end except for three: an ongoing charity, beneficial knowledge, or a righteous child who prays for him.",
+      "source": "Sahih Muslim 1631 - narrated by Abu Hurayrah"
+    },
+    {
+      "id": "hadith:seek-knowledge",
+      "topics": ["seeking knowledge", "path to paradise", "easy path", "ilm"],
+      "text": "The Messenger of Allah (peace be upon him) said: Whoever travels a path seeking knowledge, Allah makes easy for him a path to Paradise.",
+      "source": "Sahih Muslim 2699 - narrated by Abu Hurayrah"
+    },
+    {
+      "id": "hadith:loved-by-allah",
+      "topics": ["most beloved deeds", "consistency", "regular", "small deeds"],
+      "text": "Aishah (may Allah be pleased with her) reported: The most beloved deeds to Allah are those done consistently, even if they are small.",
+      "source": "Sahih al-Bukhari 646, Sahih Muslim 783"
+    },
+    {
+      "id": "hadith:speak-good",
+      "topics": ["speech", "silence", "good words", "tongue", "talk less"],
+      "text": "The Messenger of Allah (peace be upon him) said: Whoever believes in Allah and the Last Day, let him speak good or remain silent.",
+      "source": "Sahih al-Bukhari 6018 - narrated by Abu Hurayrah"
+    },
+    {
+      "id": "hadith:neighbors",
+      "topics": ["neighbor", "jibril", "rights of neighbors", "kindness"],
+      "text": "The Messenger of Allah (peace be upon him) said: Jibril kept advising me about the neighbor until I thought he would make him an heir.",
+      "source": "Sahih al-Bukhari 6014, Sahih Muslim 2624"
+    },
+    {
+      "id": "hadith:mercy-children",
+      "topics": ["mercy", "children", "kissing", "compassion", "aqra"],
+      "text": "The Messenger of Allah (peace be upon him) kissed his grandson while Aqra ibn Habis was sitting with him. Aqra said: I have ten children and I have never kissed any of them. The Messenger of Allah looked at him and said: Whoever does not show mercy will not be shown mercy.",
+      "source": "Sahih al-Bukhari 5997, Sahih Muslim 2318"
+    },
+    {
+      "id": "hadith:cleanliness",
+      "topics": ["cleanliness", "purity", "taharah", "half of faith", "wudu"],
+      "text": "The Messenger of Allah (peace be upon him) said: Cleanliness is half of faith, and al-hamdu lillah fills the scale, and subhanAllah and al-hamdu lillah fill what is between the heavens and the earth.",
+      "source": "Sahih Muslim 223 - narrated by Abu Malik al-Ash'ari"
+    },
+    {
+      "id": "hadith:halal-tayyib",
+      "topics": ["halal", "earnings", "lawful", "food", "pure"],
+      "text": "Allah is Good and accepts only what is good. Allah has commanded the believers what He commanded the Messengers: O Messengers, eat of the good things and do righteous deeds. And He said: O you who believe, eat of the good things We have provided you.",
+      "source": "Sahih Muslim 2346 - narrated by Abu Hurayrah"
+    },
+    {
+      "id": "hadith:moderate-religion",
+      "topics": ["moderation", "balance", "ease", "overburden", "moderate worship"],
+      "text": "The Messenger of Allah (peace be upon him) said: The religion is easy, and whoever overburdens himself in it will be overcome. So be moderate, seek balance, be near to perfection, and rejoice; and seek help in the morning, evening, and part of the night.",
+      "source": "Sahih al-Bukhari 39 - narrated by Anas ibn Malik"
+    },
+    {
+      "id": "hadith:helping-brother",
+      "topics": ["helping", " fulfill need", "walk with brother", "good character"],
+      "text": "The Messenger of Allah (peace be upon him) said: It is charity to help your brother with his mount, lifting him onto it or lifting his belongings onto it; and a good word is charity; and every step you take toward the prayer is charity.",
+      "source": "Sahih al-Bukhari 2989 - narrated by Abu Hurayrah"
+    },
+    {
+      "id": "hadith:two-traits",
+      "topics": ["two traits", "good character", "patience", "no better"],
+      "text": "The Messenger of Allah (peace be upon him) said: There are two traits no believing servant is given anything better or greater than them: God-consciousness of Allah in his affairs, and good character with people.",
+      "source": "Jami' at-Tirmidhi 2017 - narrated by Abu ad-Darda"
+    },
+    {
+      "id": "hadith:guest-honor",
+      "topics": ["guest", "hospitality", "three days", "honor"],
+      "text": "The Messenger of Allah (peace be upon him) said: Whoever believes in Allah and the Last Day, let him honor his guest according to his right. They said: What is his right, O Messenger of Allah? He said: A day and a night of excellent hospitality, and his extended right is three days, and whatever beyond that is charity.",
+      "source": "Sahih al-Bukhari 6019 - narrated by Abu Shurayh al-Ka'bi"
+    },
+    {
+      "id": "hadith:dua-supplication",
+      "topics": ["dua", "supplication", "worship", "essence"],
+      "text": "The Messenger of Allah (peace be upon him) said: Supplication (du'a) is worship.",
+      "source": "Jami' at-Tirmidhi 2969, Sunan Abi Dawud 1479 - narrated by an-Nu'man ibn Bashir"
+    },
+    {
+      "id": "hadith:trust-muharaba",
+      "topics": ["trust", "buyer seller", "honesty", "lying", "deception", "business"],
+      "text": "The Messenger of Allah (peace be upon him) said: The buyer and the seller have the option as long as they have not separated, so if both speak the truth and make clear, their transaction will be blessed; and if they conceal and lie, the blessing of their transaction will be erased.",
+      "source": "Sahih al-Bukhari 2079 - narrated by Hakim ibn Hizam"
+    },
+    {
+      "id": "hadith:sneezing-yawning",
+      "topics": ["sneezing", "yawning", "manners", "adab"],
+      "text": "The Messenger of Allah (peace be upon him) said: When one of you sneezes, let him say al-hamdu lillah, and let his brother say: May Allah have mercy on you. As for yawning, it is from Shaytan, so when one of you yawns, let him suppress it as much as he can.",
+      "source": "Sahih Muslim 2992 - narrated by Abu Hurayrah"
+    },
+    {
+      "id": "hadith:prophetic-mercy",
+      "topics": ["mercy to mankind", "compassion", "hundred mercies"],
+      "text": "The Messenger of Allah (peace be upon him) said: Allah has made mercy one hundred parts; He kept one part with Himself by which He shows mercy to His creation, and sent down ninety-nine parts to earth.",
+      "source": "Sahih Muslim 2752 - narrated by Salaman ibn Salam"
+    },
+    {
+      "id": "hadith:gold-rule-love",
+      "topics": ["love allah", "love messenger", "sweetness of faith", "three traits"],
+      "text": "The Messenger of Allah (peace be upon him) said: Whoever possesses three traits will taste the sweetness of faith: that Allah and His Messenger are more beloved to him than everything else, that he loves a person only for the sake of Allah, and that he hates to return to disbelief after Allah saved him from it as he hates to be thrown into the Fire.",
+      "source": "Sahih al-Bukhari 15, Sahih Muslim 43 - narrated by Anas ibn Malik"
+    }
+  ]
+}

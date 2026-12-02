@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<!-- BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu la sharika laHu,
+     wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+     Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+     SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+     wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BirrLLM Alpha1 App Builder - prompt to real apps</title>
+  <style>
+    :root{--bg:#fafaf9;--panel:#fff;--ink:#1c1917;--muted:#57534e;--line:#e7e5e4;--brand:#0f766e;--brand-ink:#fff;--soft:#ccfbf1;--ok:#15803d;--danger:#b91c1c;--radius:14px}
+    @media(prefers-color-scheme:dark){:root{--bg:#1c1917;--panel:#292524;--ink:#fafaf9;--muted:#d6d3d1;--line:#44403c;--brand:#14b8a6;--brand-ink:#06302c;--soft:#134e4a;--ok:#4ade80;--danger:#f87171}}
+    *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;display:flex;flex-direction:column}
+    header{padding:16px 18px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+    h1{margin:0;font-size:1.15rem}h1 span{color:var(--brand)}
+    .badge{font-size:.72rem;color:var(--ok);font-weight:600}
+    main{flex:1;max-width:980px;width:100%;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+    .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    input,select{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:10px 12px;font:inherit;min-height:44px}
+    input{flex:1;min-width:160px}
+    button{border:none;border-radius:10px;padding:10px 18px;font-weight:600;background:var(--brand);color:var(--brand-ink);cursor:pointer;min-height:44px}
+    button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+    textarea{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:12px;font:inherit;min-height:70px}
+    .small{font-size:.76rem;color:var(--muted)}
+    .plan{display:flex;flex-direction:column;gap:8px}
+    .plan h3{margin:0;font-size:.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+    .chip{display:inline-block;font-size:.72rem;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--line);margin:0 4px 4px 0;color:var(--brand)}
+    pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:.78rem;overflow:auto;max-height:280px;white-space:pre-wrap}
+    .ok{color:var(--ok)}.err{color:var(--danger)}
+    .footer{padding:12px;text-align:center;font-size:.72rem;color:var(--muted);border-top:1px solid var(--line)}
+    iframe{width:100%;height:440px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>BirrLLM <span>Alpha1</span> App Builder</h1>
+    <span class="badge" id="badge">loading...</span>
+  </header>
+  <main>
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">Describe the app you want</h3>
+      <textarea id="prompt" placeholder="e.g. Build a zakah calculator web app / Build a quiz app called iman-quiz / Build a python todo cli"></textarea>
+      <div class="row">
+        <select id="language">
+          <option value="">Auto-detect language</option>
+          <option value="web-static">Web (single file, offline)</option>
+          <option value="web-fullstack">Web fullstack (Node server)</option>
+          <option value="python-cli">Python CLI</option>
+          <option value="birrscript">BirrScript</option>
+        </select>
+        <button id="build">Build app</button>
+      </div>
+      <p class="small">The agent plans grounded in BirrLLM Alpha1 knowledge, generates complete runnable code, validates it, and previews it live.</p>
+    </div>
+
+    <div class="card plan" id="plan-card" hidden>
+      <h3>Plan</h3>
+      <div id="plan-body"></div>
+    </div>
+
+    <div class="card" id="result-card" hidden>
+      <h3 style="margin:0 0 8px;font-size:.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">Generated files</h3>
+      <div id="files"></div>
+      <div class="row" style="margin-top:10px">
+        <button id="open-preview" class="ghost">Open preview in new tab</button>
+        <span class="small" id="build-status"></span>
+      </div>
+      <iframe id="preview" hidden title="Live preview"></iframe>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">Recent builds</h3>
+      <div id="jobs" class="small">No builds yet.</div>
+    </div>
+  </main>
+  <div class="footer">BismiLLAH - generated apps are complete, offline and validated</div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    async function boot() {
+      const r = await fetch('/api/health'); const d = await r.json();
+      $('badge').textContent = 'engine grounded on ' + d.built + ' passages';
+    }
+    $('build').addEventListener('click', async () => {
+      const prompt = $('prompt').value.trim();
+      if (!prompt) return;
+      $('build').textContent = 'Building...';
+      try {
+        const res = await fetch('/api/build', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, language: $('language').value || undefined }) });
+        const d = await res.json();
+        if (!res.ok) { $('build-status').textContent = d.error || 'build failed'; $('build-status').className = 'small err'; return; }
+        $('plan-card').hidden = false;
+        const body = $('plan-body');
+        body.textContent = '';
+        const features = document.createElement('div');
+        features.innerHTML = (d.features.length ? d.features : ['welcome shell']).map(f => '<span class="chip">' + f + '</span>').join('');
+        const lang = document.createElement('p'); lang.className = 'small'; lang.textContent = 'Language: ' + d.language + ' | App name: ' + d.appName;
+        const rat = document.createElement('ul'); rat.className = 'small';
+        d.rationale.forEach(x => { const li = document.createElement('li'); li.textContent = x; rat.appendChild(li); });
+        const ground = document.createElement('p'); ground.className = 'small ok';
+        ground.textContent = 'Grounded in: ' + (d.grounding.map(g => g.id).join(', ') || 'core knowledge');
+        body.append(features, lang, rat, ground);
+
+        $('result-card').hidden = false;
+        const files = $('files');
+        files.textContent = '';
+        d.files.forEach(f => {
+          const row = document.createElement('div');
+          row.className = 'row';
+          row.innerHTML = '<strong>' + f.name + '</strong> <span class="small">' + f.bytes + ' bytes - checks: ' + (f.checks.join(', ') || 'none') + '</span>';
+          files.appendChild(row);
+        });
+        $('build-status').textContent = d.ok ? 'Build validated successfully.' : 'Build completed with warnings: ' + d.problems.join('; ');
+        $('build-status').className = 'small ' + (d.ok ? 'ok' : 'err');
+        const pv = $('preview');
+        pv.hidden = false;
+        pv.src = d.previewUrl;
+        $('open-preview').onclick = () => window.open(d.previewUrl, '_blank');
+        loadJobs();
+      } catch (e) {
+        $('build-status').textContent = String(e);
+      } finally {
+        $('build').textContent = 'Build app';
+      }
+    });
+    async function loadJobs() {
+      const r = await fetch('/api/jobs'); const d = await r.json();
+      const box = $('jobs');
+      box.textContent = '';
+      if (!d.jobs.length) { box.textContent = 'No builds yet.'; return; }
+      d.jobs.slice(0, 8).forEach(j => {
+        const row = document.createElement('div');
+        row.innerHTML = '<span class="' + (j.ok ? 'ok' : 'err') + '">' + (j.ok ? 'ok' : 'warn') + '</span> <strong>' + j.appName + '</strong> (' + j.language + ') - ' + j.files.join(', ');
+        box.appendChild(row);
+      });
+    }
+    boot(); loadJobs();
+  </script>
+</body>
+</html>

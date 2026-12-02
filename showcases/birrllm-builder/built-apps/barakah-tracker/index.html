@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>barakah-tracker</title>
+<style>
+:root{--bg:#fafaf9;--panel:#fff;--ink:#1c1917;--muted:#57534e;--line:#e7e5e4;--brand:#0f766e;--brand-ink:#fff;--soft:#ccfbf1;--ok:#15803d;--danger:#b91c1c;--radius:14px}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1917;--panel:#292524;--ink:#fafaf9;--muted:#d6d3d1;--line:#44403c;--brand:#14b8a6;--brand-ink:#06302c;--soft:#134e4a;--ok:#4ade80;--danger:#f87171}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;display:flex;flex-direction:column}
+header{padding:16px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:1.15rem}h1 span{color:var(--brand)}.tag{margin:4px 0 0;font-size:.8rem;color:var(--muted)}
+main{flex:1;max-width:760px;width:100%;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.row{display:flex;gap:8px;flex-wrap:wrap}input,select,textarea{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:10px 12px;font:inherit;min-height:44px}
+input{flex:1;min-width:120px}
+button{border:none;border-radius:10px;padding:10px 16px;font-weight:600;background:var(--brand);color:var(--brand-ink);cursor:pointer;min-height:44px}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{display:flex;justify-content:space-between;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.total{font-size:1.3rem;font-weight:800;color:var(--brand)}
+.ok{color:var(--ok)}.err{color:var(--danger)}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.keys button{padding:14px 0;font-size:1rem}
+footer{padding:12px;text-align:center;font-size:.72rem;color:var(--muted);border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header><h1><span>barakah-tracker</span></h1><p class="tag">Tracker with local storage and totals - offline and private.</p></header>
+<main>
+<div class="card"><div class="row"><input id="label" placeholder="What? (e.g. groceries)"/><input id="amount" type="number" step="0.01" placeholder="Amount"/><button id="add">Add</button></div><p class="small">Everything is stored locally on your device only.</p></div><div class="card"><div class="row"><strong>Total:</strong><span class="total" id="total">0</span></div><div class="list" id="list"></div><div class="row"><button class="ghost" id="clear">Clear all</button></div></div>
+</main>
+<footer>Built by BirrLLM Alpha1 App Builder - BismiLLAH</footer>
+<script>
+// ---- tracker ----
+{
+const KEY='barakah-tracker-tracker-0';
+const list=document.getElementById('list'),total=document.getElementById('total');
+let items=JSON.parse(localStorage.getItem(KEY)||'[]');
+function save(){localStorage.setItem(KEY,JSON.stringify(items));render();}
+function render(){list.textContent='';let sum=0;for(const it of items){sum+=it.amount;const row=document.createElement('div');row.className='item';row.innerHTML='<span>'+it.label+' - '+it.amount.toFixed(2)+'</span>';const del=document.createElement('button');del.className='ghost';del.textContent='x';del.onclick=()=>{items=items.filter(x=>x!==it);save();};row.appendChild(del);list.appendChild(row);}total.textContent=sum.toFixed(2);}
+document.getElementById('add').onclick=()=>{const l=document.getElementById('label'),a=document.getElementById('amount');const n=parseFloat(a.value);if(!l.value.trim()||!isFinite(n))return;items.push({label:l.value.trim(),amount:n});l.value='';a.value='';save();};
+document.getElementById('clear').onclick=()=>{items=[];save();};
+render();
+}
+</script>
+</body>
+</html>

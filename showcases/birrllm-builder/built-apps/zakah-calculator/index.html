@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>zakah-calculator</title>
+<style>
+:root{--bg:#fafaf9;--panel:#fff;--ink:#1c1917;--muted:#57534e;--line:#e7e5e4;--brand:#0f766e;--brand-ink:#fff;--soft:#ccfbf1;--ok:#15803d;--danger:#b91c1c;--radius:14px}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1917;--panel:#292524;--ink:#fafaf9;--muted:#d6d3d1;--line:#44403c;--brand:#14b8a6;--brand-ink:#06302c;--soft:#134e4a;--ok:#4ade80;--danger:#f87171}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;display:flex;flex-direction:column}
+header{padding:16px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:1.15rem}h1 span{color:var(--brand)}.tag{margin:4px 0 0;font-size:.8rem;color:var(--muted)}
+main{flex:1;max-width:760px;width:100%;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.row{display:flex;gap:8px;flex-wrap:wrap}input,select,textarea{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:10px 12px;font:inherit;min-height:44px}
+input{flex:1;min-width:120px}
+button{border:none;border-radius:10px;padding:10px 16px;font-weight:600;background:var(--brand);color:var(--brand-ink);cursor:pointer;min-height:44px}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{display:flex;justify-content:space-between;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.total{font-size:1.3rem;font-weight:800;color:var(--brand)}
+.ok{color:var(--ok)}.err{color:var(--danger)}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.keys button{padding:14px 0;font-size:1rem}
+footer{padding:12px;text-align:center;font-size:.72rem;color:var(--muted);border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header><h1><span>zakah-calculator</span></h1><p class="tag">Calculator - offline and private.</p></header>
+<main>
+<div class="card"><input id="expr" placeholder="e.g. (12+5)*3" inputmode="text"/><div class="keys" id="keys"></div><p class="total" id="result">0</p></div>
+</main>
+<footer>Built by BirrLLM Alpha1 App Builder - BismiLLAH</footer>
+<script>
+// ---- calculator ----
+{
+const expr=document.getElementById('expr'),res=document.getElementById('result'),keys=document.getElementById('keys');
+'7 8 9 / 4 5 6 * 1 2 3 - 0 . ( ) + C ='.split(' ').forEach(k=>{const b=document.createElement('button');b.textContent=k;if('C='.includes(k))b.className='ghost';b.onclick=()=>{if(k==='C'){expr.value='';res.textContent='0';res.className='total';}else if(k==='='){try{const v=Function('return ('+expr.value+')')();res.textContent=v===undefined?'0':v;res.className='total';}catch{res.textContent='error';res.className='err';}}else expr.value+=k;};keys.appendChild(b);});
+expr.addEventListener('keydown',e=>{if(e.key==='Enter'){try{res.textContent=Function('return ('+expr.value+')')()||'0';}catch{res.textContent='error';}}});
+}
+</script>
+</body>
+</html>
