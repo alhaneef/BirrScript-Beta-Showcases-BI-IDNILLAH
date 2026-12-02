@@ -190,6 +190,16 @@ if (fs.existsSync(wikiSubFile)) {
 console.log(`[wiki] done: ${wikiN} docs, ${committed} total`);
 
 // ============ 4. BROAD KNOWLEDGE Q&A (TriviaQA + SQuAD, real sourced data) ============
+const ingestJsonlGeneric = (p2: string, fn: (d: Record<string, unknown>) => void): number => {
+  if (!fs.existsSync(p2)) return 0;
+  let n = 0;
+  for (const line of fs.readFileSync(p2, "utf8").split("\n")) {
+    if (!line.trim()) continue;
+    try { fn(JSON.parse(line) as Record<string, unknown>); n++; } catch { /* skip */ }
+  }
+  return n;
+};
+
 const ingestJsonl = (file: string, fn: (d: Record<string, unknown>) => void): number => {
   const p = path.join(benchDir, file);
   if (!fs.existsSync(p)) return 0;
@@ -219,6 +229,56 @@ const squadN = ingestJsonl("squad-validation.jsonl", (d) => {
   addDoc("squad", "knowledge", `${d.title ?? ""} — ${q.slice(0, 120)}`, "SQuAD", `${ctx}\n\nQuestion: ${q}\nAnswer: ${ansText}`, { answer: ansText, title: d.title });
 });
 count("squad", squadN);
+
+// ============ 4b. TRAIN-SPLIT GROUNDING (official train corpora only; test stays held-out) ============
+const ingestTrainMcq = (file: string, domain: string, tag: string, opts: { support?: boolean } = {}): number => {
+  const p2 = path.join(benchDir, file);
+  if (!fs.existsSync(p2)) return 0;
+  let n = 0;
+  for (const line of fs.readFileSync(p2, "utf8").split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      const d = JSON.parse(line) as Record<string, unknown>;
+      if (opts.support && typeof d.support === "string" && (d.support as string).length > 80) {
+        addDoc(tag, domain, String(d.question ?? "").slice(0, 140), tag + " (train)", String(d.support), {});
+      }
+      const question = String(d.question ?? "");
+      const choices = (d.choices as { text?: string[] } | undefined)?.text ?? [];
+      const labels = (d.choices as { label?: string[] } | undefined)?.label ?? [];
+      let answer = "";
+      if (typeof d.answer === "number" && Array.isArray(choices)) answer = String(choices[d.answer] ?? "");
+      else if (typeof d.correct_answer === "string") answer = String(d.correct_answer);
+      else if (typeof d.answerKey === "string" && Array.isArray(labels)) {
+        const i = labels.indexOf(d.answerKey);
+        answer = i >= 0 && Array.isArray(choices) ? String(choices[i] ?? "") : "";
+      }
+      if (!question || !answer) continue;
+      addDoc(tag, domain, question.slice(0, 140), tag + " (train)", `Question: ${question}\nAnswer: ${answer}`, {});
+      n++;
+    } catch { /* skip */ }
+  }
+  return n;
+};
+
+const sciqGround = ingestJsonlGeneric(path.join(benchDir, "sciq-grounding.jsonl"), (d) => {
+  const q = String(d.question ?? "");
+  const support = String(d.support ?? "");
+  const correct = String(d.correct ?? "");
+  if (q && correct) {
+    addDoc("sciq-train", "science", q.slice(0, 140), "SciQ (train)", `Question: ${q}\nAnswer: ${correct}`, {});
+  }
+  if (support.length > 80) {
+    addDoc("sciq-train", "science", q.slice(0, 140), "SciQ (train) support", support, {});
+  }
+});
+
+const mmluAuxN = ingestTrainMcq("mmlu-aux-train.jsonl", "knowledge", "mmlu-aux", {});
+const csqaTrainN = ingestTrainMcq("commonsenseqa-train.jsonl", "knowledge", "csqa-train", {});
+const obqaTrainN = ingestTrainMcq("openbookqa-train.jsonl", "science", "obqa-train", {});
+count("sciq-ground", sciqGround);
+count("mmlu-aux", mmluAuxN);
+count("csqa-train", csqaTrainN);
+count("obqa-train", obqaTrainN);
 
 // ============ 5. PROGRAMMING KNOWLEDGE (MBPP train with canonical solutions) ============
 const mbppN = ingestJsonl("mbpp-sanitized-train.jsonl", (d) => {

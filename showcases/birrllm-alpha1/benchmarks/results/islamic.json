@@ -1,0 +1,17 @@
+{
+  "model": "BirrLLM Alpha1",
+  "store": "/home/z/my-project/BirrScript-Beta-Showcases-BI-IDNILLAH/showcases/birrllm-alpha1/store/birr-knowledge.db",
+  "totalDocs": "721691",
+  "limit": 6,
+  "results": [
+    {
+      "name": "islamic-ayah-attribution",
+      "accuracy": 94.66666666666667,
+      "correct": 142,
+      "total": 150,
+      "seconds": 0,
+      "file": "built-from-store"
+    }
+  ],
+  "generatedAt": null
+}

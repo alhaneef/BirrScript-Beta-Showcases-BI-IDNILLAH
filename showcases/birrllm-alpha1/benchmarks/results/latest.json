@@ -1,24 +1,16 @@
 {
   "model": "BirrLLM Alpha1",
   "store": "/home/z/my-project/BirrScript-Beta-Showcases-BI-IDNILLAH/showcases/birrllm-alpha1/store/birr-knowledge.db",
-  "totalDocs": "690625",
-  "limit": 4,
+  "totalDocs": "721691",
+  "limit": 50,
   "results": [
     {
-      "name": "arc-challenge",
-      "accuracy": 28.333333333333332,
-      "correct": 17,
-      "total": 60,
-      "seconds": 2.005,
-      "file": "arc-challenge-test.jsonl"
-    },
-    {
-      "name": "sciq",
-      "accuracy": 48.333333333333336,
-      "correct": 29,
-      "total": 60,
-      "seconds": 0.809,
-      "file": "sciq-test.jsonl"
+      "name": "openbookqa",
+      "accuracy": 36,
+      "correct": 18,
+      "total": 50,
+      "seconds": 11.278,
+      "file": "openbookqa-test.jsonl"
     }
   ],
   "generatedAt": null

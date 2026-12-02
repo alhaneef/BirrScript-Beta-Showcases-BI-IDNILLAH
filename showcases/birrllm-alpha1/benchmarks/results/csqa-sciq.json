@@ -1,0 +1,17 @@
+{
+  "model": "BirrLLM Alpha1",
+  "store": "/home/z/my-project/BirrScript-Beta-Showcases-BI-IDNILLAH/showcases/birrllm-alpha1/store/birr-knowledge.db",
+  "totalDocs": "721691",
+  "limit": 350,
+  "results": [
+    {
+      "name": "commonsenseqa",
+      "accuracy": 21.714285714285715,
+      "correct": 76,
+      "total": 350,
+      "seconds": 83.85,
+      "file": "commonsenseqa-validation.jsonl"
+    }
+  ],
+  "generatedAt": null
+}

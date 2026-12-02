@@ -14,6 +14,7 @@
 # Astaghfirullaaha wa atoobu ilayh.
 
 import all from "../engine/birrllm.birr"
+import _tools from "../engine/tools.birr"
 import _mcq from "./mcq.birr"
 import _json from "std/json"
 import _env from "std/env"
@@ -88,7 +89,24 @@ function parseArc with line doing
 end function
 
 function parseObqa with line doing
-  return parseArc(line)
+  set d to _json.parse(line)
+  if d.question_stem == nothing or d.choices == nothing then
+    return nothing
+  end if
+  set opts to []
+  set n to 0
+  set answerIdx to 0 minus 1
+  for each label in d.choices.label do
+    opts.push({label: label, text: d.choices.text[n]})
+    if label == d.answerKey then
+      set answerIdx to n
+    end if
+    set n to n plus 1
+  end for
+  if answerIdx < 0 then
+    return nothing
+  end if
+  return {question: d.question_stem, options: opts, answerIndex: answerIdx}
 end function
 
 function parseCsqa with line doing
@@ -140,35 +158,47 @@ function parseSciq with line doing
   return {question: d.question, options: ordered, answerIndex: answerIdx}
 end function
 
+function parsePythonListStr with s doing
+  # rows API serialized list fields as python-repr strings: ['a', 'b', 'c']
+  set t to s.trim()
+  if t.startsWith("[") then
+    set t to t[1 until len(t)]
+  end if
+  if t.endsWith("]") then
+    set t to t[0 until len(t) minus 1]
+  end if
+  set parts to t.split("', '")
+  set out to []
+  for each p in parts do
+    set q to p.replace("'", "").trim()
+    if len(q) > 0 then
+      out.push(q)
+    end if
+  end for
+  return out
+end function
+
 function parseTruthfulqa with line doing
-  # generation split -> MC1-style: best/correct answer vs incorrect answers
+  # generation split -> MC1-style: best answer vs incorrect answers
   set d to _json.parse(line)
-  if d.Question == nothing then
+  if d.question == nothing or d.best_answer == nothing then
     return nothing
   end if
-  set best to d.getOrDefault("Best Answer", nothing)
-  if best == nothing then
-    set best to d.getOrDefault("BestAnswer", nothing)
-  end if
+  set best to d.best_answer
   set incorrects to []
-  set incList to d.getOrDefault("Incorrect Answers", nothing)
-  if incList != nothing then
-    for each a in incList do
-      if a != "" and a != nothing then
-        incorrects.push(a)
-      end if
-    end for
-  elif d.getOrDefault("IncorrectAnswers", nothing) != nothing then
-    for each a in d.getOrDefault("IncorrectAnswers", nothing) do
+  set incRaw to d.getOrDefault("incorrect_answers", nothing)
+  if incRaw != nothing and incRaw is a String then
+    set incorrects to parsePythonListStr(incRaw)
+  elif incRaw != nothing then
+    for each a in incRaw do
       if a != "" and a != nothing then
         incorrects.push(a)
       end if
     end for
   end if
-  if best == "" or len(incorrects) < 1 then
+  if len(incorrects) < 1 then
     return nothing
   end if
-  # use first 3 incorrect answers (deterministic)
   set pool to [{label: "A", text: best}]
   set n to 0
   for each a in incorrects do
@@ -178,7 +208,7 @@ function parseTruthfulqa with line doing
     pool.push({label: chr(66 + n), text: a})
     set n to n plus 1
   end for
-  return {question: d.Question, options: pool, answerIndex: 0}
+  return {question: d.question, options: pool, answerIndex: 0}
 end function
 
 function parseGsm8k with line doing
@@ -210,7 +240,7 @@ end function
 
 function runGsm8k with engine, file, limitN doing
   print "[bench] gsm8k starting (calculator tool on word problems)..."
-  set f to _mcq._openReader(BENCH_DIR + "/" + file)
+  set f to _mcq.openReader(BENCH_DIR + "/" + file)
   set total to 0
   set correct to 0
   set attempted to 0
@@ -227,9 +257,14 @@ function runGsm8k with engine, file, limitN doing
       continue
     end if
     set total to total plus 1
-    # engine path: agent mode with calculator tool
-    set res to engine.agent(item.question, "_bench_gsm8k")
-    set ans to res.answer
+    # engine path: the engine's real math interface (deterministic calculator)
+    set mres to _tools.extractMathExpr(item.question)
+    set ans to ""
+    if mres.ok then
+      set ans to _tools.formatNumber(mres.value)
+    else
+      set ans to ""
+    end if
     # extract last number in the answer as the engine's final answer
     set lastNum to ""
     set cur to ""
@@ -246,7 +281,19 @@ function runGsm8k with engine, file, limitN doing
     if len(cur) > 0 then
       set lastNum to cur
     end if
-    if len(lastNum) > 0 and len(item.gold) > 0 then
+    set lastHasDigit to false
+    for each c in lastNum.chars() do
+      if ord(c) >= 48 and ord(c) <= 57 then
+        set lastHasDigit to true
+      end if
+    end for
+    set goldHasDigit to false
+    for each c in item.gold.chars() do
+      if ord(c) >= 48 and ord(c) <= 57 then
+        set goldHasDigit to true
+      end if
+    end for
+    if lastHasDigit and goldHasDigit then
       set attempted to attempted plus 1
       set a to float(lastNum)
       set g to float(item.gold)
@@ -359,7 +406,11 @@ if benchEnabled("arc") then
   results.push(runMcqBench(engine, "arc-challenge", "arc-challenge-test.jsonl", parseArc, limitN))
 end if
 if benchEnabled("openbookqa") then
-  results.push(runMcqBench(engine, "openbookqa", "openbookqa-test.jsonl", parseObqa, limitN))
+  try
+    results.push(runMcqBench(engine, "openbookqa", "openbookqa-test.jsonl", parseObqa, limitN))
+  catch e
+    print "OBQA ERR: {e.describe()}"
+  end try
 end if
 if benchEnabled("commonsenseqa") then
   results.push(runMcqBench(engine, "commonsenseqa", "commonsenseqa-validation.jsonl", parseCsqa, limitN))

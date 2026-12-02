@@ -1,0 +1,17 @@
+{
+  "model": "BirrLLM Alpha1",
+  "store": "/home/z/my-project/BirrScript-Beta-Showcases-BI-IDNILLAH/showcases/birrllm-alpha1/store/birr-knowledge.db",
+  "totalDocs": "721691",
+  "limit": 200,
+  "results": [
+    {
+      "name": "gsm8k",
+      "accuracy": 0,
+      "correct": 0,
+      "total": 200,
+      "seconds": 0,
+      "file": "gsm8k-test.jsonl"
+    }
+  ],
+  "generatedAt": null
+}

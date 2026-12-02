@@ -1,0 +1,17 @@
+{
+  "model": "BirrLLM Alpha1",
+  "store": "/home/z/my-project/BirrScript-Beta-Showcases-BI-IDNILLAH/showcases/birrllm-alpha1/store/birr-knowledge.db",
+  "totalDocs": "721691",
+  "limit": 300,
+  "results": [
+    {
+      "name": "truthfulqa-mc1-style",
+      "accuracy": 54.333333333333336,
+      "correct": 163,
+      "total": 300,
+      "seconds": 80.957,
+      "file": "truthfulqa-generation.jsonl"
+    }
+  ],
+  "generatedAt": null
+}

@@ -249,6 +249,21 @@ function extractMathExpr with s doing
         set pctStr to pctStr + c
       end if
     end for
+    set pctHasDigit to false
+    for each c in pctStr.chars() do
+      if ord(c) >= 48 and ord(c) <= 57 then
+        set pctHasDigit to true
+      end if
+    end for
+    set amountHasDigit to false
+    for each c in afterPart.chars() do
+      if ord(c) >= 48 and ord(c) <= 57 then
+        set amountHasDigit to true
+      end if
+    end for
+    if not (pctHasDigit and amountHasDigit) then
+      return {ok: false, error: "no numbers"}
+    end if
     set pct to float(pctStr)
     set amount to float(afterPart)
     if pct > 0 and amount > 0 then

@@ -364,7 +364,7 @@ class BirrLLMAlpha1
     try
       set total to this.retriever.meta("total_docs")
       checks.push({check: "store", ok: total != nothing, detail: "docs={total}"})
-    catch Error as e
+    catch e
       checks.push({check: "store", ok: false, detail: e.describe()})
       set okAll to false
     end try
@@ -372,7 +372,7 @@ class BirrLLMAlpha1
     try
       set hits to this.retriever.search("mercy", {limit: 3})
       checks.push({check: "fts_search", ok: len(hits) > 0, detail: "hits={len(hits)}"})
-    catch Error as e
+    catch e
       checks.push({check: "fts_search", ok: false, detail: e.describe()})
       set okAll to false
     end try
@@ -392,7 +392,7 @@ class BirrLLMAlpha1
       else
         checks.push({check: "memory", ok: true, detail: "not attached (optional)"})
       end if
-    catch Error as e
+    catch e
       checks.push({check: "memory", ok: false, detail: e.describe()})
       set okAll to false
     end try

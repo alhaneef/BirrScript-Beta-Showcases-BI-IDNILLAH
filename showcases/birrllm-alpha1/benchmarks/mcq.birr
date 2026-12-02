@@ -32,7 +32,7 @@ function optionEvidenceScore with optionText, evidenceText doing
 end function
 
 function optionFtsScore with retriever, qPart, optionText, domains doing
-  # combined query: corpus must support BOTH the question and this option
+  # hybrid: (a) merged question+option evidence strength, (b) verbatim option support
   set oToks to _text.tokenize(optionText)
   if len(oToks) == 0 then
     return 0.0
@@ -41,33 +41,42 @@ function optionFtsScore with retriever, qPart, optionText, domains doing
   for each t in oToks do
     oParts.push("\"{t}\"")
   end for
-  set combined to "({qPart}) AND ({oParts.join(' OR ')})"
+  set merged to "({qPart} OR {oParts.join(' OR ')})"
   set rows to []
   if domains == nothing then
     set rows to retriever.conn.query(
-      """select d.domain as domain, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
+      """select d.domain as domain, d.body as body, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
          join docs d on d.id = f.rowid
-         where docs_fts match ? order by s desc limit 8""", [combined])
+         where docs_fts match ? order by s desc limit 8""", [merged])
   else
     set conds to []
     for each dm in domains do
       conds.push("?")
     end for
-    set params to [combined]
+    set params to [merged]
     for each dm in domains do
       params.push(dm)
     end for
     set rows to retriever.conn.query(
-      """select d.domain as domain, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
+      """select d.domain as domain, d.body as body, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
          join docs d on d.id = f.rowid
          where docs_fts match ? and d.domain in ({conds.join(', ')}) order by s desc limit 8""", params)
   end if
   if len(rows) == 0 then
     return 0.0
   end if
-  # best evidence, weighted by support breadth across distinct documents
   set best to rows[0].s
-  return best times (1.0 plus 0.06 times len(rows))
+  set score to best times (1.0 plus 0.06 times len(rows))
+  # verbatim support: option text (normalized) present in top evidence bodies
+  set optNorm to _text.normalizeText(optionText)
+  for each row in rows do
+    set bodyNorm to _text.normalizeText(row.body)
+    if bodyNorm.contains(optNorm) then
+      set score to score plus 6.0
+      break
+    end if
+  end for
+  return score
 end function
 
 function answerMcq with retriever, question, options doing
@@ -84,10 +93,19 @@ function answerMcqIn with retriever, question, options, domains doing
     qParts.push("\"{t}\"")
   end for
   set qPart to qParts.join(" OR ")
+  if len(qToks) == 0 then
+    set qPart to ""
+  end if
   set scores to []
   set anyCombined to false
   for each opt in options do
-    set s to optionFtsScore(retriever, qPart, opt.text, domains)
+    set s to 0.0
+    if len(qPart) > 0 then
+      set s to optionFtsScore(retriever, qPart, opt.text, domains)
+    else
+      set s to optionFtsScore(retriever, "\"zzqqx\" OR \"qqxzz\"", opt.text, domains)
+      set s to s / 100.0
+    end if
     if s > 0 then
       set anyCombined to true
     end if
@@ -135,7 +153,7 @@ function evalMcqIn with engine, filePath, limitN, parserRef, domains doing
   set grounded to 0
   set skipped to 0
   set raw to ""
-  set f to _openReader(filePath)
+  set f to openReader(filePath)
   loop
     set line to f.nextLine()
     if line == nothing then
@@ -144,8 +162,13 @@ function evalMcqIn with engine, filePath, limitN, parserRef, domains doing
     if limitN > 0 and total >= limitN then
       break
     end if
-    set item to parserRef(line)
-    if item == nothing or len(item.options) < 2 then
+    set item to nothing
+    try
+      set item to parserRef(line)
+    catch e
+      set item to nothing
+    end try
+    if item == nothing or item.options == nothing or len(item.options) < 2 then
       set skipped to skipped plus 1
       continue
     end if
@@ -191,7 +214,7 @@ class LineReader
 end class
 
 import _fs from "std/fs"
-function _openReader with filePath doing
+function openReader with filePath doing
   return new LineReader(_fs.readText(filePath))
 end function
 

@@ -1,0 +1,17 @@
+{
+  "model": "BirrLLM Alpha1",
+  "store": "/home/z/my-project/BirrScript-Beta-Showcases-BI-IDNILLAH/showcases/birrllm-alpha1/store/birr-knowledge.db",
+  "totalDocs": "721691",
+  "limit": 300,
+  "results": [
+    {
+      "name": "openbookqa",
+      "accuracy": 25.333333333333332,
+      "correct": 76,
+      "total": 300,
+      "seconds": 67.111,
+      "file": "openbookqa-test.jsonl"
+    }
+  ],
+  "generatedAt": null
+}

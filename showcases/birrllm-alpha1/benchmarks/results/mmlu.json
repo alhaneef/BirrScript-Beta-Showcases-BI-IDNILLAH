@@ -1,0 +1,17 @@
+{
+  "model": "BirrLLM Alpha1",
+  "store": "/home/z/my-project/BirrScript-Beta-Showcases-BI-IDNILLAH/showcases/birrllm-alpha1/store/birr-knowledge.db",
+  "totalDocs": "721691",
+  "limit": 4,
+  "results": [
+    {
+      "name": "mmlu",
+      "accuracy": 28.25,
+      "correct": 226,
+      "total": 800,
+      "seconds": 234.752,
+      "file": "mmlu-test.jsonl"
+    }
+  ],
+  "generatedAt": null
+}

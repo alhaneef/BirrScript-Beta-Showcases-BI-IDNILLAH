@@ -1,0 +1,17 @@
+{
+  "model": "BirrLLM Alpha1",
+  "store": "/home/z/my-project/BirrScript-Beta-Showcases-BI-IDNILLAH/showcases/birrllm-alpha1/store/birr-knowledge.db",
+  "totalDocs": "721691",
+  "limit": 4,
+  "results": [
+    {
+      "name": "sciq",
+      "accuracy": 64.8,
+      "correct": 324,
+      "total": 500,
+      "seconds": 103.518,
+      "file": "sciq-test.jsonl"
+    }
+  ],
+  "generatedAt": null
+}
