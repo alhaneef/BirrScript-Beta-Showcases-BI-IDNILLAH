@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BirrLLM Builder — prompt to real apps</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">⌘</div>
+        <div>
+          <h1>BirrLLM Builder</h1>
+          <p class="tagline">agentic app builder — prompt to real runnable apps, powered by BirrLLM Alpha1 in BirrScript</p>
+        </div>
+      </div>
+      <div class="status" id="statusChip"><span class="dot"></span><span id="statusText">connecting…</span></div>
+    </header>
+
+    <main class="content">
+      <section class="card">
+        <h2>Describe the app you want</h2>
+        <form id="buildForm">
+          <textarea id="prompt" rows="3" maxlength="1200" placeholder="e.g. Build me a zakah calculator for my savings — or — build a quiz about the pillars of Islam — or — build a daily habits tracker"></textarea>
+          <div class="row">
+            <select id="language" aria-label="language">
+              <option value="birrscript">BirrScript (validated with the real parser)</option>
+              <option value="python">Python</option>
+              <option value="javascript">JavaScript</option>
+            </select>
+            <button type="submit" class="primary" id="buildBtn">Build app</button>
+          </div>
+        </form>
+        <div id="steps" class="steps" aria-live="polite"></div>
+        <div id="result"></div>
+      </section>
+
+      <section class="card">
+        <h2>Builds on this server</h2>
+        <div id="builds" class="builds"><p class="muted">loading…</p></div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>BirrLLM Builder · generated apps are real files you can download and run · nothing leaves this machine</p>
+    </footer>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

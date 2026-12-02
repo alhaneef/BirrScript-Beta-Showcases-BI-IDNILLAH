@@ -1,0 +1,179 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# compose.birr — BirrLLM Alpha1 grounded answer composition: turns retrieved evidence
+# into cited answers per intent. Scripture is quoted verbatim from the store with exact
+# references; the engine never invents Qur'an or hadith text.
+# Astaghfirullaaha wa atoobu ilayh.
+
+import _tools from "./tools.birr"
+
+set EDITION_LABELS to {
+  "eng-abulalamaududi": "Maududi tafsir translation",
+  "eng-maududi": "Maududi",
+  "eng-sahihinternational": "Sahih International",
+  "eng-abdelhaleem": "Abdel Haleem",
+  "eng-abdullahyusufal": "Abdullah Yusuf Ali",
+  "eng-aishabewley": "Aisha Bewley",
+  "eng-ahmedali": "Ahmed Ali",
+  "eng-almuntakhabfita": "Al-Muntakhab"
+}
+
+function editionLabel with edition doing
+  set l to EDITION_LABELS.getOrDefault(edition, edition)
+  return l
+end function
+
+function cleanSnippet with snip doing
+  set s to snip.replace("⟦", "").replace("⟧", "").replace(" … ", " ").replace("  ", " ")
+  return s.trim()
+end function
+
+function topPairs with hits doing
+  # keep highest-scored English ayah + its Arabic counterpart by (ch:v)
+  set best to {}
+  for each h in hits do
+    if h.domain != "quran-en" and h.domain != "quran-translit" and h.domain != "quran-ar" then
+      continue
+    end if
+    if not h.title.startsWith("Quran ") then
+      continue
+    end if
+    set ref to h.title.split(" ")[1]
+    set cur to best.getOrDefault(ref, nothing)
+    if cur == nothing or h.score > cur.score then
+      best.put(ref, h)
+    end if
+  end for
+  return best
+end function
+
+function composeQuran with query, hits, retr doing
+  set lines to []
+  set citations to []
+  set seenRefs to {}
+  set used to 0
+  for each h in hits do
+    if used >= 3 then
+      break
+    end if
+    if h.domain != "quran-en" and h.domain != "quran-translit" and h.domain != "quran-ar" then
+      continue
+    end if
+    if not h.title.startsWith("Quran ") then
+      continue
+    end if
+    set ref to h.title.split(" ")[1]
+    if seenRefs.getOrDefault(ref, nothing) != nothing then
+      continue
+    end if
+    seenRefs.put(ref, true)
+    set body to retr.docBody(h.id)
+    set label to editionLabel(h.subtitle)
+    lines.push("• Qur'an {ref} ({label}): \"{cleanSnippet(body)}\"")
+    citations.push({ref: "Quran {ref}", edition: h.subtitle, domain: h.domain, title: h.title})
+    set used to used plus 1
+  end for
+  if len(lines) == 0 then
+    # fall back to surah-level hits or tafsir discussion
+    for each h in hits do
+      if used >= 2 then
+        break
+      end if
+      if h.domain == "curated" or h.domain == "wiki" then
+        lines.push("• {cleanSnippet(h.snippet)}")
+        citations.push({ref: h.title, edition: h.subtitle, domain: h.domain, title: h.title})
+        set used to used plus 1
+      end if
+    end for
+  end if
+  return {lines: lines, citations: citations}
+end function
+
+function composeHadith with hits, retr doing
+  set lines to []
+  set citations to []
+  set seenRefs to {}
+  set used to 0
+  for each h in hits do
+    if used >= 3 then
+      break
+    end if
+    if h.domain != "hadith-en" and h.domain != "hadith-ar" and h.domain != "curated" then
+      continue
+    end if
+    set key to "{h.title}"
+    if seenRefs.getOrDefault(key, nothing) != nothing then
+      continue
+    end if
+    seenRefs.put(key, true)
+    set body to retr.docBody(h.id)
+    set grade to ""
+    if len(h.subtitle) > 0 then
+      set grade to " (grade: {h.subtitle})"
+    end if
+    set shortBody to cleanSnippet(body)
+    if len(shortBody) > 400 then
+      set shortBody to shortBody[0 until 400] + "…"
+    end if
+    lines.push("• {h.title}{grade}: \"{shortBody}\"")
+    citations.push({ref: h.title, edition: h.subtitle, domain: h.domain, title: h.title})
+    set used to used plus 1
+  end for
+  return {lines: lines, citations: citations}
+end function
+
+function composeKnowledge with hits, retr doing
+  set lines to []
+  set citations to []
+  set seenTitles to {}
+  set used to 0
+  for each h in hits do
+    if used >= 3 then
+      break
+    end if
+    set key to "{h.domain}|{h.title}"
+    if seenTitles.getOrDefault(key, nothing) != nothing then
+      continue
+    end if
+    seenTitles.put(key, true)
+    set body to retr.docBody(h.id)
+    set text to body
+    if len(text) < 20 then
+      set text to h.snippet
+    end if
+    set s to cleanSnippet(text)
+    if len(s) > 500 then
+      set s to s[0 until 500] + "…"
+    end if
+    lines.push("• {s}")
+    citations.push({ref: h.title, edition: h.subtitle, domain: h.domain, title: h.title})
+    set used to used plus 1
+  end for
+  return {lines: lines, citations: citations}
+end function
+
+function composeIdentity with statsMap doing
+  set totalDocs to statsMap.getOrDefault("total_docs", "0")
+  set quran to statsMap.getOrDefault("count:quran", "0")
+  set hadith to statsMap.getOrDefault("count:hadith", "0")
+  set wiki to statsMap.getOrDefault("count:wiki", "0")
+  return "I am BirrLLM Alpha1 — a fully offline, knowledge-grounded reasoning engine written entirely in BirrScript. I answer from a compact local knowledge store ({totalDocs} indexed documents) that carries the Glorious Qur'an in Arabic and many authentic translations with tafaaseer ({quran} ayah documents), authentic hadith collections ({hadith}), general world knowledge ({wiki}), coding knowledge, and curated Islamic material. I cite every revelation I quote, I admit honestly when I am not grounded, and I run in well under 100MB of RAM on modest devices. I do not send your words to any server — nothing leaves this machine."
+end function
+
+function composeGreeting with sessionName doing
+  return "Wa alaykum as-salaam wa rahmatuLLAH. BismiLLAH — I am BirrLLM Alpha1, running fully offline on this device. Ask me about the Qur'an, hadith, deen, world knowledge, code, or calculations, and I will ground my answers with citations, BI'IDNILLAH."
+end function
+
+function composeMath with exprResult, original doing
+  if exprResult.ok then
+    set v to exprResult.value
+    return "{original.trim()} = {_tools.formatNumber(v)}"
+  end if
+  return "I could not compute that expression: {exprResult.error}. Write it like '12 times 7', '15% of 300', or 'sqrt(144)'."
+end function
+
+# Astaghfirullaaha wa atoobu ilayh.

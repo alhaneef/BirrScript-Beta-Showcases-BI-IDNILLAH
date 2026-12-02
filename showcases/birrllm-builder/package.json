@@ -1,29 +1,15 @@
 {
   "name": "birrllm-builder",
-  "version": "1.0.0",
-  "description": "BismiLLAH. BirrLLM Alpha1 Agentic App Builder: builds complete modern web and native-ready apps from just a prompt, in any language (web, fullstack Node, Python, BirrScript). Grounded planning, real code generation, validation and live preview. Astaghfirullaaha wa atoobu ilayh.",
+  "version": "2.0.0",
+  "description": "BismiLLAH. birrllm-builder: Agentic App Builder fully written in BirrScript - prompt to real runnable apps via BirrLLM Alpha1. Astaghfirullaaha wa atoobu ilayh.",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "tsx server.ts",
-    "dev": "tsx watch server.ts",
-    "cli": "tsx src/cli.ts",
-    "build-five": "bash tools/build-five.sh",
-    "test": "bun test ./tests/builder.test.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
-  },
-  "dependencies": {
-    "@hono/node-server": "^1.13.0",
-    "hono": "^4.6.0",
-    "tsx": "^4.19.0"
-  },
-  "devDependencies": {
-    "@types/bun": "^1.1.0",
-    "@types/node": "^20.14.0",
-    "typescript": "^5.6.0"
+    "start": "bun bootstrap.ts",
+    "dev": "bun bootstrap.ts",
+    "build:store": "bash tools/build-store.sh"
   },
   "engines": {
-    "node": ">=18"
-  },
-  "license": "MIT"
+    "bun": ">=1.1"
+  }
 }

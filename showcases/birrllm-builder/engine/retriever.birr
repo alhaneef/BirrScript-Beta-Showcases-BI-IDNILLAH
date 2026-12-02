@@ -1,0 +1,188 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# retriever.birr — BirrLLM Alpha1 hybrid retrieval over the SQLite+FTS5 knowledge store:
+# BM25 ranking, snippet highlighting, domain routing with weights, title-overlap rerank,
+# de-duplication, honest confidence. Constant memory via SQLite page cache.
+# Astaghfirullaaha wa atoobu ilayh.
+
+import _sqlite from "std/sqlite"
+import _text from "./text.birr"
+
+set DOMAIN_WEIGHTS to {
+  "quran-ar": 1.25,
+  "quran-en": 1.2,
+  "quran-other": 1.0,
+  "hadith-en": 1.15,
+  "hadith-ar": 1.0,
+  "curated": 1.0,
+  "coding": 1.05,
+  "wiki": 1.0,
+  "knowledge": 1.0
+}
+
+class Retriever
+  property storePath of String
+  property conn
+  property titleWeight defaulting to 2.0
+  property bodyWeight defaulting to 1.0
+
+  constructor with storePath doing
+    set this.storePath to storePath
+    set this.conn to _sqlite.open(storePath, {read_only: true})
+    this.conn.execute("PRAGMA mmap_size = 268435456")
+    this.conn.execute("PRAGMA cache_size = -16000")
+    this.conn.execute("PRAGMA temp_store = MEMORY")
+  end constructor
+
+  function setWeights with titleW, bodyW doing
+    if titleW > 0 then
+      set this.titleWeight to titleW
+    end if
+    if bodyW > 0 then
+      set this.bodyWeight to bodyW
+    end if
+  end function
+
+  function meta with key doing
+    set row to this.conn.queryOne("select value from store_meta where key = ?", [key])
+    if row == nothing then
+      return nothing
+    end if
+    return row.value
+  end function
+
+  function countBySource doing
+    return this.conn.query("select source, count(*) as n from docs group by source order by n desc")
+  end function
+
+  function search with query defaulting to "", options defaulting to {} doing
+    set limitN to 8
+    set domains to nothing
+    if options.limit != nothing then
+      set limitN to options.limit
+    end if
+    if options.domains != nothing then
+      set domains to options.domains
+    end if
+    set rawQ to query
+    # domain-indicator words are handled by intent domain scoping, not FTS matching
+    set contentQ to rawQ.lower()
+    for each indicator in ["quran", "koran", "surah", "hadith", "hadeeth", "sunnah", "ayaat"] do
+      set contentQ to contentQ.replace(indicator, " ")
+    end for
+    if len(_text.tokenize(contentQ)) == 0 then
+      set contentQ to rawQ
+    end if
+    set q to _text.ftsQuery(contentQ)
+    if len(q) == 0 then
+      return []
+    end if
+
+    set hits to this.runFts(q, domains, limitN times 10)
+    # second pass with relaxed token form when the first is too thin
+    if len(hits) < 3 then
+      set relaxed to []
+      for each tok in _text.tokenize(rawQ) do
+        relaxed.push("\"{tok}\"")
+      end for
+      if len(relaxed) > 0 and len(relaxed) != len(_text.tokenize(rawQ)) then
+        set hits to hits + this.runFts(relaxed.join(" OR "), domains, limitN times 4)
+      end if
+    end if
+
+    set toks to _text.tokenize(rawQ)
+    set scored to []
+    for each h in hits do
+      set w to DOMAIN_WEIGHTS.getOrDefault(h.domain, 1.0)
+      set ov to _text.overlapCount(toks, h.title)
+      set boosted to (h.score plus 0.35 times ov) times w
+      # per-ayah documents are short and precise: boost them over long surah contexts
+      if h.title.startsWith("Quran ") and h.title.contains(":") then
+        set boosted to boosted times 1.8 plus 0.25
+      end if
+      if h.title.startsWith("Hadith ") then
+        set boosted to boosted times 1.5 plus 0.15
+      end if
+      scored.push({id: h.id, source: h.source, domain: h.domain, title: h.title,
+        subtitle: h.subtitle, snippet: h.snippet, score: boosted, raw: h.score})
+    end for
+
+    set ordered to scored.sortedBy((h) -> 0 minus h.score)
+    set seen to {}
+    set out to []
+    for each h in ordered do
+      set key to "{h.domain}|{h.title}"
+      if seen.getOrDefault(key, nothing) != nothing then
+        continue
+      end if
+      seen.put(key, true)
+      out.push(h)
+      if len(out) >= limitN then
+        break
+      end if
+    end for
+    return out
+  end function
+
+  function runFts with matchExpr, domains, limitN doing
+    set sql to ""
+    set params to [matchExpr]
+    if domains == nothing then
+      set sql to """select d.id as id, d.source as source, d.domain as domain, d.title as title,
+        d.subtitle as subtitle, snippet(docs_fts, 1, '⟦', '⟧', ' … ', 28) as snip,
+        (-bm25(docs_fts, {this.titleWeight}, {this.bodyWeight})) as score
+        from docs_fts f join docs d on d.id = f.rowid
+        where docs_fts match ? order by score desc limit ?"""
+      params.push(limitN)
+    else
+      set conds to []
+      for each dom in domains do
+        conds.push("?")
+        params.push(dom)
+      end for
+      set sql to """select d.id as id, d.source as source, d.domain as domain, d.title as title,
+        d.subtitle as subtitle, snippet(docs_fts, 1, '⟦', '⟧', ' … ', 28) as snip,
+        (-bm25(docs_fts, {this.titleWeight}, {this.bodyWeight})) as score
+        from docs_fts f join docs d on d.id = f.rowid
+        where docs_fts match ? and d.domain in ({conds.join(', ')}) order by score desc limit ?"""
+      params.push(limitN)
+    end if
+    set rows to this.conn.query(sql, params)
+    set out to []
+    for each r in rows do
+      out.push({id: r.id, source: r.source, domain: r.domain, title: r.title,
+        subtitle: r.subtitle, snippet: r.snip, score: r.score})
+    end for
+    return out
+  end function
+
+  function docBody with docId doing
+    set row to this.conn.queryOne("select body from docs where id = ?", [docId])
+    if row == nothing then
+      return ""
+    end if
+    return row.body
+  end function
+
+  function ayahExact with chapter, verse doing
+    set rows to this.conn.query(
+      """select id, domain, title, subtitle, body from docs
+         where source = 'quran' and domain in ('quran-ar','quran-en') and title = ?
+         order by case when domain = 'quran-ar' and subtitle like 'ara_quran%' then 0
+                       when domain = 'quran-ar' and subtitle like 'ara_kingfahad%' then 1
+                       when domain = 'quran-ar' then 2
+                       else 3 end, subtitle limit 12""",
+      ["Quran {chapter}:{verse}"])
+    return rows
+  end function
+
+  function close doing
+    this.conn.close()
+  end function
+end class
+
+# Astaghfirullaaha wa atoobu ilayh.

@@ -15,7 +15,9 @@ import { Interpreter } from "./runtime/interpreter.js";
 import { tokenize } from "./runtime/lexer.js";
 import { Parser } from "./runtime/parser.js";
 
-const APP_FILE = path.resolve(process.cwd(), "app/server.birr");
+const APP_DIR = path.dirname(new URL(import.meta.url).pathname);
+process.chdir(APP_DIR);
+const APP_FILE = path.resolve(APP_DIR, "app/server.birr");
 const source = fs.readFileSync(APP_FILE, "utf8");
 
 const caps = new Set(["fs", "sqlite", "vm", "serve", "env", "io"]);

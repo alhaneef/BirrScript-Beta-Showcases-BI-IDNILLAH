@@ -1,0 +1,280 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# tools.birr — BirrLLM Alpha1 agentic tools: safe arithmetic calculator (shunting-yard,
+# no eval), unit conversions, zakat helper, Qur'an reference lookup, hadith lookup,
+# and the BirrScript code sandbox bridge (std/vm).
+# Astaghfirullaaha wa atoobu ilayh.
+
+import _text from "./text.birr"
+import _math from "std/math"
+
+# ---------- safe calculator ----------
+# tokens: numbers (int/float), operators + - * / % ^, parentheses, function names sqrt/abs
+set CALC_PREC to {"+": 1, "-": 1, "*": 2, "/": 2, "%": 2, "^": 3}
+set CALC_FUNCS to {"sqrt": 1, "abs": 1, "round": 1, "floor": 1, "ceil": 1}
+
+function calcTokens with s doing
+  set out to []
+  set i to 0
+  set n to len(s)
+  while i < n do
+    set ch to s[i]
+    if ch == " " then
+      set i to i plus 1
+      continue
+    end if
+    if (ord(ch) >= 48 and ord(ch) <= 57) or ch == "." then
+      set num to ""
+      while i < n do
+        set c2 to s[i]
+        if (ord(c2) >= 48 and ord(c2) <= 57) or c2 == "." then
+          set num to num + c2
+          set i to i plus 1
+        else
+          break
+        end if
+      end while
+      out.push({t: "num", v: float(num)})
+      continue
+    end if
+    set matched to false
+    for each name in ["sqrt", "round", "floor", "ceil", "abs"] do
+      set rest to s[i until i plus len(name)]
+      if rest == name then
+        out.push({t: "func", v: name})
+        set i to i plus len(name)
+        set matched to true
+        break
+      end if
+    end for
+    if matched then
+      continue
+    end if
+    if ch == "+" then out.push({t: "op", v: "+"})
+    elif ch == "-" then out.push({t: "op", v: "-"})
+    elif ch == "*" then out.push({t: "op", v: "*"})
+    elif ch == "/" then out.push({t: "op", v: "/"})
+    elif ch == "%" then out.push({t: "op", v: "%"})
+    elif ch == "^" then out.push({t: "op", v: "^"})
+    elif ch == "(" then out.push({t: "lp", v: "("})
+    elif ch == ")" then out.push({t: "rp", v: ")"})
+    else
+      return {ok: false, error: "unexpected character '{ch}'"}
+    end if
+    set i to i plus 1
+  end while
+  return {ok: true, tokens: out}
+end function
+
+function calcEval with tokens doing
+  # shunting-yard to RPN, then stack evaluation
+  set output to []
+  set ops to []
+  for each tk in tokens do
+    if tk.t == "num" then
+      output.push(tk)
+    elif tk.t == "func" then
+      ops.push(tk)
+    elif tk.t == "op" then
+      while len(ops) > 0 do
+        set top to ops[len(ops) minus 1]
+        if top.t == "op" and CALC_PREC.getOrDefault(top.v, 0) >= CALC_PREC.getOrDefault(tk.v, 0) then
+          output.push(ops.pop())
+          continue
+        end if
+        break
+      end while
+      ops.push(tk)
+    elif tk.t == "lp" then
+      ops.push(tk)
+    elif tk.t == "rp" then
+      set foundOpen to false
+      while len(ops) > 0 do
+        set top to ops.pop()
+        if top.t == "lp" then
+          set foundOpen to true
+          break
+        end if
+        output.push(top)
+      end while
+      if not foundOpen then
+        return {ok: false, error: "unbalanced parentheses"}
+      end if
+      if len(ops) > 0 and ops[len(ops) minus 1].t == "func" then
+        output.push(ops.pop())
+      end if
+    end if
+  end for
+  while len(ops) > 0 do
+    set top to ops.pop()
+    if top.t == "lp" then
+      return {ok: false, error: "unbalanced parentheses"}
+    end if
+    output.push(top)
+  end while
+
+  set st to []
+  for each tk in output do
+    if tk.t == "num" then
+      st.push(tk.v)
+    elif tk.t == "op" then
+      if len(st) < 2 then
+        return {ok: false, error: "missing operand"}
+      end if
+      set b to st.pop()
+      set a to st.pop()
+      if tk.v == "+" then st.push(a plus b)
+      elif tk.v == "-" then st.push(a minus b)
+      elif tk.v == "*" then st.push(a times b)
+      elif tk.v == "/" then
+        if b == 0 then
+          return {ok: false, error: "division by zero"}
+        end if
+        st.push(a / b)
+      elif tk.v == "%" then
+        if b == 0 then
+          return {ok: false, error: "division by zero"}
+        end if
+        st.push(a mod b)
+      elif tk.v == "^" then st.push(a power b)
+      end if
+    elif tk.t == "func" then
+      if len(st) < 1 then
+        return {ok: false, error: "missing argument"}
+      end if
+      set a to st.pop()
+      if tk.v == "sqrt" then st.push(_math.sqrt(a))
+      elif tk.v == "abs" then st.push(abs(a))
+      elif tk.v == "round" then st.push(float(round(a)))
+      elif tk.v == "floor" then st.push(float(floor(a)))
+      elif tk.v == "ceil" then st.push(float(ceil(a)))
+      end if
+    end if
+  end for
+  if len(st) != 1 then
+    return {ok: false, error: "invalid expression"}
+  end if
+  return {ok: true, value: st[0]}
+end function
+
+function formatNumber with v doing
+  if v == floor(v) and abs(v) < 1000000000000 then
+    return str(int(v))
+  end if
+  return str(round(v times 100000) / 100000)
+end function
+
+function normalizeExpr with s doing
+  set t to s.lower()
+  set t to t.replace("what is", " ").replace("calculate", " ").replace("compute", " ")
+  set t to t.replace("plus", "+").replace("minus", "-").replace("times", "*")
+  set t to t.replace("divided by", "/").replace("div by", "/").replace("mod ", "% ").replace("modulo ", "% ")
+  set t to t.replace("to the power of", "^").replace("power", "^").replace("square root of", "sqrt(")
+  set t to t.replace("percent of", "% of")
+  return t.trim()
+end function
+
+# ---------- unit conversion ----------
+set CONVERSIONS to {
+  "km to mi": 0.621371, "mi to km": 1.609344,
+  "m to ft": 3.280840, "ft to m": 0.304800,
+  "cm to inch": 0.393701, "inch to cm": 2.540000,
+  "kg to lb": 2.204623, "lb to kg": 0.453592,
+  "g to oz": 0.035274, "oz to g": 28.349500,
+  "l to gal": 0.264172, "gal to l": 3.785412,
+  "mb to gb": 0.001, "gb to mb": 1000
+}
+
+function convertUnit with amount, fromU, toU doing
+  set key to "{fromU} to {toU}"
+  set f to CONVERSIONS.getOrDefault(key, nothing)
+  if f == nothing then
+    # temperature handled separately
+    if (fromU == "c" or fromU == "celsius") and (toU == "f" or toU == "fahrenheit") then
+      return {ok: true, value: (amount times 9 / 5) plus 32, unit: "°F"}
+    end if
+    if (fromU == "f" or fromU == "fahrenheit") and (toU == "c" or toU == "celsius") then
+      return {ok: true, value: (amount minus 32) times 5 / 9, unit: "°C"}
+    end if
+    return {ok: false, error: "no offline conversion for '{fromU}' to '{toU}' (currency rates change daily; I stay fully offline and honest)"}
+  end if
+  return {ok: true, value: amount times f, unit: toU}
+end function
+
+# ---------- percentage ----------
+function percentOf with pct, amount doing
+  return (pct / 100) times amount
+end function
+
+# ---------- zakat ----------
+function zakatCalc with wealth, nisabGoldGrams defaulting to 85, goldPricePerGram doing
+  # Zakat: 2.5% once wealth >= nisab for a lunar year. Nisab commonly 85g gold or 595g silver.
+  if wealth <= 0 then
+    return {ok: false, error: "wealth must be positive"}
+  end if
+  set nisabValue to nisabGoldGrams times goldPricePerGram
+  if wealth < nisabValue then
+    return {ok: true, due: 0, payable: false,
+      note: "Your wealth ({formatNumber(wealth)}) is below the nisab ({formatNumber(nisabValue)}), so no zakat is due now."}
+  end if
+  set due to wealth times 0.025
+  return {ok: true, due: due, payable: true,
+    note: "Zakat due at 2.5%: {formatNumber(due)}. Nisab used: 85g gold at {formatNumber(goldPricePerGram)} per gram = {formatNumber(nisabValue)}."}
+end function
+
+# ---------- extraction of math expressions from natural text ----------
+function extractMathExpr with s doing
+  set t to normalizeExpr(s)
+  # "x% of y" form
+  set idx to t.indexOf("% of")
+  if idx >= 0 then
+    set before to t[0 until idx].trim().split(" ")
+    set pctPart to before[len(before) minus 1]
+    set rest to t[idx plus 4 until len(t)].trim()
+    set afterPart to ""
+    for each ch in rest.chars() do
+      if (ord(ch) >= 48 and ord(ch) <= 57) or ch == "." then
+        set afterPart to afterPart + ch
+      elif len(afterPart) > 0 then
+        break
+      end if
+    end for
+    set pctStr to ""
+    for each c in pctPart.chars() do
+      if (ord(c) >= 48 and ord(c) <= 57) or c == "." then
+        set pctStr to pctStr + c
+      end if
+    end for
+    set pctHasDigit to false
+    for each c in pctStr.chars() do
+      if ord(c) >= 48 and ord(c) <= 57 then
+        set pctHasDigit to true
+      end if
+    end for
+    set amountHasDigit to false
+    for each c in afterPart.chars() do
+      if ord(c) >= 48 and ord(c) <= 57 then
+        set amountHasDigit to true
+      end if
+    end for
+    if not (pctHasDigit and amountHasDigit) then
+      return {ok: false, error: "no numbers"}
+    end if
+    set pct to float(pctStr)
+    set amount to float(afterPart)
+    if pct > 0 and amount > 0 then
+      return {ok: true, value: percentOf(pct, amount), explain: "{pct}% of {amount} = {percentOf(pct, amount)}"}
+    end if
+  end if
+  set res to calcTokens(t)
+  if not res.ok then
+    return res
+  end if
+  return calcEval(res.tokens)
+end function
+
+# Astaghfirullaaha wa atoobu ilayh.
