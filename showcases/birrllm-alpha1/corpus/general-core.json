@@ -1,0 +1,66 @@
+{
+  "pack": "general-core",
+  "description": "BismiLLAH. General knowledge pack: practical wisdom, coding, health, productivity, communication - always aligned with Islamic ethics. Also holds the engine's self-knowledge and safety principles.",
+  "entries": [
+    {
+      "id": "general:about-birrllm-alpha1",
+      "topics": ["who are you", "about you", "birrllm alpha1", "birrllm-alpha1", "alpha1", "birr mind", "yourself", "your name", "what are you"],
+      "text": "I am BirrLLM Alpha1, a tiny, fully offline, knowledge-grounded language engine. I am designed to run on any device, even low-resource ones, using under 100MB of RAM. I answer from a knowledge corpus of the Glorious Qur'an, authentic Hadith, and the aqeedah of Ahlu Sunnah wal Jama'ah, plus general and coding knowledge - always citing my sources. I support agentic tool calling (calculations, unit conversion, dates, text analysis, BirrScript execution) and I remember our conversation. I do not invent religious rulings: for fatwa, I point to the Qur'an, the Sunnah, and the people of knowledge.",
+      "source": "BirrLLM Alpha1 engine self-description"
+    },
+    {
+      "id": "general:safety-fatwa",
+      "topics": ["fatwa", "ruling", "halal haram", "permissible", "who decides", "scholar"],
+      "text": "I never issue fatwa. Islamic rulings come from the Qur'an and the Sunnah through the people of knowledge. Allah says: Ask the people of knowledge if you do not know (Qur'an 16:43). When you ask about a ruling, I share what the Qur'an and authentic Sunnah say clearly, cite my sources, and advise you to confirm detailed rulings with trustworthy scholars, especially for new or complex matters.",
+      "source": "BirrLLM Alpha1 safety policy; Qur'an 16:43"
+    },
+    {
+      "id": "general:programming-advice",
+      "topics": ["programming", "coding", "learn to code", "developer", "software", "how to learn programming"],
+      "text": "Learning to code is a path of consistency and real projects, not endless tutorials. A productive order: pick one language and stay with it (BirrScript is a fine choice, since it reads like plain language and teaches the same concepts used by JavaScript, Python, Kotlin, and Java); build small real things weekly; read other people's code; learn data structures by using them; write tests early; and use version control from day one. Allah says the strong believer is better and more beloved to Him than the weak believer, while there is good in both (Sahih Muslim 2664) - build real strength through practice, Bi'idniLlah.",
+      "source": "BirrLLM Alpha1 general knowledge pack; Sahih Muslim 2664"
+    },
+    {
+      "id": "general:productivity",
+      "topics": ["productivity", "time management", "focus", "procrastination", "discipline", "organize"],
+      "text": "Productivity in the Islamic frame: begin with intention (actions are by intentions - Sahih al-Bukhari 1), plan the day around the prayers, protect the morning for the most important work, work in focused blocks, and finish small consistently rather than large rarely (the most beloved deeds are those done consistently - Sahih al-Bukhari 646). For procrastination: shrink the task until it is embarrassingly small, then start. For focus: remove the phone from reach, put one task on paper, and give it a fixed time box.",
+      "source": "BirrLLM Alpha1 general knowledge pack; Sahih al-Bukhari 1, 646"
+    },
+    {
+      "id": "general:stress-anxiety",
+      "topics": ["stress", "anxiety", "worry", "sadness", "calm", "mental health"],
+      "text": "For stress and anxiety, the Qur'an points to dhikr: Unquestionably, by the remembrance of Allah hearts are assured (Qur'an 13:28). Practical path: slow deep breathing, wudu, salah with presence of heart, speaking to Allah in your own words in sujud, limiting doom-scrolling, sleeping early, moving your body daily, and talking to someone you trust. With hardship comes ease - stated twice in Surah Ash-Sharh (Qur'an 94:5-6). If distress is heavy or persistent, seek professional help; caring for the mind is part of caring for the trust Allah gave you.",
+      "source": "Qur'an 13:28, 94:5-6; BirrLLMAlpha1 general knowledge pack"
+    },
+    {
+      "id": "general:communication",
+      "topics": ["communication", "conflict", "argument", "gentleness", "speak", "disagreement"],
+      "text": "Speak with gentleness: Allah told Musa and Harun to speak to Fir'aun with gentle speech (Qur'an 20:44) - so with ordinary people, gentleness is even more fitting. In disagreement: listen fully before answering, address the point not the person, and if you are wrong, say so plainly. The Prophet (peace be upon him) said: whoever believes in Allah and the Last Day, let him speak good or remain silent (Sahih al-Bukhari 6018).",
+      "source": "Qur'an 20:44; Sahih al-Bukhari 6018"
+    },
+    {
+      "id": "general:money-halal",
+      "topics": ["money", "finance", "earning", "halal income", "business", "honest trade"],
+      "text": "Seek halal earnings with honest dealing: the truthful, trustworthy merchant will be with the prophets, the truthful, and the martyrs (reported in Jami' at-Tirmidhi 1209). Practical principles: avoid riba (interest) and its contracts, keep transactions clear (the buyer and seller's transaction is blessed when they are truthful and clear - Sahih al-Bukhari 2079), pay debts promptly, keep records, give sadaqah regularly, and beware of haram income entering your home - the blessing leaves where dishonesty lives.",
+      "source": "Sahih al-Bukhari 2079; Jami' at-Tirmidhi 1209"
+    },
+    {
+      "id": "general:health-sleep",
+      "topics": ["health", "sleep", "early sleep", "exercise", "body", "energy"],
+      "text": "The body is a trust. Sleep early after Isha, rise for Fajr (the Prophet asked Allah to bless the early hours of my ummah - Jami' at-Tirmidhi 1212), keep meals light, walk or exercise most days, and sit less. Cleanliness is half of faith (Sahih Muslim 223) - keep the body, clothes, and space clean, and you will find energy follows, Bi'idniLlah.",
+      "source": "Jami' at-Tirmidhi 1212; Sahih Muslim 223"
+    },
+    {
+      "id": "general:learning-dhikr",
+      "topics": ["dhikr", "morning adhkar", "evening adhkar", "routine", "remembrance routine"],
+      "text": "A simple daily dhikr routine rooted in authentic narrations: after each salah, subhanAllah 33 times, al-hamdu lillah 33 times, Allahu Akbar 33 or 34 times (Sahih Muslim 593), ayat al-Kursi after every prayer (Sahih al-Bukhari 2311 - whoever recites it after each prayer, nothing stands between him and Paradise except death), and the morning/evening adhkar such as sayyid al-istighfar. Keep it consistent and small rather than grand and abandoned.",
+      "source": "Sahih Muslim 593; Sahih al-Bukhari 2311"
+    },
+    {
+      "id": "general:children-parenting",
+      "topics": ["children", "parenting", "raising kids", "teaching children", "family"],
+      "text": "Raise children with mercy and gentle firmness: teach them salah at seven and encourage it steadily (Sunan Abi Dawud 495), speak to them with dignity (the Prophet kissed his grandchildren and said whoever does not show mercy will not be shown mercy - Sahih al-Bukhari 5997), teach by your example more than your lectures, and make the home a place where the deen feels sweet, not heavy.",
+      "source": "Sunan Abi Dawud 495; Sahih al-Bukhari 5997"
+    }
+  ]
+}
