@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<!-- BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu la sharika laHu,
+     wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+     Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+     SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+     wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <link rel="manifest" href="manifest.json" />
+  <title>BirrLLM Alpha1 - Offline</title>
+  <style>
+    :root{--bg:#fafaf9;--panel:#fff;--ink:#1c1917;--muted:#57534e;--line:#e7e5e4;--brand:#0f766e;--soft:#ccfbf1;--ok:#15803d}
+    @media(prefers-color-scheme:dark){:root{--bg:#1c1917;--panel:#292524;--ink:#fafaf9;--muted:#d6d3d1;--line:#44403c;--brand:#14b8a6;--soft:#134e4a;--ok:#4ade80}}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+    header{padding:14px 18px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+    h1{margin:0;font-size:1.1rem}h1 span{color:var(--brand)}
+    #badge{font-size:.72rem;color:var(--ok);font-weight:600}
+    main{flex:1;max-width:860px;width:100%;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+    #chat{flex:1;overflow-y:auto;min-height:50vh;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+    .msg{margin-bottom:12px}.u{display:flex;justify-content:flex-end}.bubble{max-width:92%;padding:10px 14px;border-radius:14px;font-size:.94rem;line-height:1.55;white-space:pre-wrap}
+    .u .bubble{background:var(--brand);color:#fff}.a .bubble{background:var(--soft);border:1px solid var(--line)}
+    .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chip{font-size:.68rem;padding:4px 9px;border-radius:999px;border:1px solid var(--line);color:var(--ok);font-weight:600}
+    .arabic{direction:rtl;font-size:1.25rem;line-height:2;margin-top:8px;padding:8px 12px;border-inline-start:3px solid var(--brand);border-radius:8px}
+    form{display:flex;gap:8px}textarea{flex:1;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;resize:none;background:var(--panel);color:var(--ink);min-height:48px}
+    button{border:none;border-radius:12px;padding:12px 20px;font-weight:600;background:var(--brand);color:#fff;cursor:pointer;min-height:48px}
+    footer{padding:12px;text-align:center;font-size:.72rem;color:var(--muted);border-top:1px solid var(--line);padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>BirrLLM <span>Alpha1</span> - Offline</h1>
+    <div id="badge">loading engine...</div>
+  </header>
+  <main>
+    <div id="chat" role="log" aria-live="polite"></div>
+    <form id="f">
+      <textarea id="t" placeholder="Ask anything, Bi'idniLLAH..." maxlength="2000"></textarea>
+      <button type="submit">Send</button>
+    </form>
+  </main>
+  <footer>SubhaanALLAH wa bihamdih - no internet, no tracking, all knowledge on this device.</footer>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+    }
+  </script>
+  <script src="app.js"></script>
+</body>
+</html>

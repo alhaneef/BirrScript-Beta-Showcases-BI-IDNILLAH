@@ -1,0 +1,19 @@
+{
+  "name": "BirrLLM Alpha1 - Offline",
+  "short_name": "BirrLLM Alpha1",
+  "description": "BismiLLAH. A tiny, fully offline, knowledge-grounded agentic engine: Qur'an, authentic Hadith, fiqh, seerah, scholars, duas, Islamic history, sciences, computing and practical life - all cited, no internet needed. Astaghfirullaaha wa atoobu ilayh.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#fafaf9",
+  "theme_color": "#0f766e",
+  "lang": "en",
+  "categories": ["education", "books", "utilities"],
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%230f766e'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='serif'%3E%D9%84%3C/text%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

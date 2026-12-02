@@ -1,0 +1,28 @@
+{
+  "name": "birrllm-native",
+  "version": "1.0.0",
+  "description": "BismiLLAH. BirrLLM Alpha1 fully offline native app: terminal chat + localhost GUI + installable offline PWA. Compiled self-contained binaries embed the whole 32-pack knowledge corpus. Astaghfirullaaha wa atoobu ilayh.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun run src/main.ts",
+    "gui": "bun run src/gui.ts",
+    "test": "bun test ./tests/native.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build:release": "bash tools/build-release.sh"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.0",
+    "hono": "^4.6.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.1.0",
+    "@types/node": "^20.14.0",
+    "typescript": "^5.6.0"
+  },
+  "engines": {
+    "bun": ">=1.1",
+    "node": ">=18"
+  },
+  "license": "MIT"
+}
