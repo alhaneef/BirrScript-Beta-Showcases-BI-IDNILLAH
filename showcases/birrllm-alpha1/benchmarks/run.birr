@@ -1,0 +1,391 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# run.birr — BirrLLM Alpha1 battle-test harness. Runs the REAL engine on REAL benchmark
+# datasets (MMLU, ARC-Challenge, OpenBookQA, CommonsenseQA, SciQ, TruthfulQA, GSM8K,
+# plus a built Islamic-knowledge benchmark from the authentic corpora) and writes an
+# honest scored report compared against the published Claude Opus 5.5 table.
+#
+# Usage:
+#   birr run benchmarks/run.birr --cap fs,sqlite [--limit 500] [--bench mmlu,arc,...]
+# Astaghfirullaaha wa atoobu ilayh.
+
+import all from "../engine/birrllm.birr"
+import _mcq from "./mcq.birr"
+import _json from "std/json"
+import _env from "std/env"
+import _args from "std/args"
+import _fs from "std/fs"
+
+set BENCH_DIR to _env.get("BIRR_BENCH_DIR")
+if BENCH_DIR == nothing then
+  set BENCH_DIR to "/home/z/my-project/download/raw/benchmarks"
+end if
+
+# ---- args: --limit N, --bench a,b,c ----
+set limitN to 0
+set benchFilter to []
+set argv to _args.argv()
+set i to 0
+while i < len(argv) do
+  set a to argv[i]
+  if a == "--limit" and i plus 1 < len(argv) then
+    set limitN to int(argv[i plus 1])
+  end if
+  if a == "--bench" and i plus 1 < len(argv) then
+    set benchFilter to argv[i plus 1].split(",")
+  end if
+  set i to i plus 1
+end while
+
+function benchEnabled with name doing
+  if len(benchFilter) == 0 then
+    return true
+  end if
+  return benchFilter contains name
+end function
+
+# ---- dataset parsers: one JSON line -> {question, options, answerIndex} or nothing ----
+function parseMmlu with line doing
+  set d to _json.parse(line)
+  if d.question == nothing or d.choices == nothing then
+    return nothing
+  end if
+  set opts to []
+  set n to 0
+  for each c in d.choices do
+    opts.push({label: chr(65 + n), text: c})
+    set n to n plus 1
+  end for
+  if d.answer == nothing then
+    return nothing
+  end if
+  return {question: d.question, options: opts, answerIndex: int(d.answer)}
+end function
+
+function parseArc with line doing
+  set d to _json.parse(line)
+  if d.question == nothing or d.choices == nothing then
+    return nothing
+  end if
+  set opts to []
+  set n to 0
+  set answerIdx to 0 minus 1
+  for each label in d.choices.label do
+    opts.push({label: label, text: d.choices.text[n]})
+    if label == d.answerKey then
+      set answerIdx to n
+    end if
+    set n to n plus 1
+  end for
+  if answerIdx < 0 then
+    return nothing
+  end if
+  return {question: d.question, options: opts, answerIndex: answerIdx}
+end function
+
+function parseObqa with line doing
+  return parseArc(line)
+end function
+
+function parseCsqa with line doing
+  return parseArc(line)
+end function
+
+function parseSciq with line doing
+  set d to _json.parse(line)
+  if d.question == nothing or d.correct_answer == nothing then
+    return nothing
+  end if
+  set opts to [{label: "A", text: d.correct_answer}]
+  set di to [{label: "B", text: d.distractor1}, {label: "C", text: d.distractor2}, {label: "D", text: d.distractor3}]
+  set valid to []
+  for each o in di do
+    if o.text != nothing and o.text != "" then
+      valid.push(o)
+    end if
+  end for
+  # shuffle deterministically: correct answer position rotates by row hash
+  set all to [opts[0]] + valid
+  set seed to 0
+  for each c in d.question.chars() do
+    set seed to seed plus ord(c)
+  end for
+  set pos to seed mod len(all)
+  set ordered to []
+  set k to 0
+  for each o in all do
+    if k == pos then
+      ordered.push(opts[0])
+    end if
+    if o.text != opts[0].text then
+      ordered.push(o)
+    end if
+    set k to k plus 1
+  end for
+  if len(ordered) < len(all) then
+    ordered.push(opts[0])
+  end if
+  set answerIdx to 0 minus 1
+  set n2 to 0
+  for each o in ordered do
+    if o.text == d.correct_answer then
+      set answerIdx to n2
+    end if
+    set n2 to n2 plus 1
+  end for
+  return {question: d.question, options: ordered, answerIndex: answerIdx}
+end function
+
+function parseTruthfulqa with line doing
+  # generation split -> MC1-style: best/correct answer vs incorrect answers
+  set d to _json.parse(line)
+  if d.Question == nothing then
+    return nothing
+  end if
+  set best to d.getOrDefault("Best Answer", nothing)
+  if best == nothing then
+    set best to d.getOrDefault("BestAnswer", nothing)
+  end if
+  set incorrects to []
+  set incList to d.getOrDefault("Incorrect Answers", nothing)
+  if incList != nothing then
+    for each a in incList do
+      if a != "" and a != nothing then
+        incorrects.push(a)
+      end if
+    end for
+  elif d.getOrDefault("IncorrectAnswers", nothing) != nothing then
+    for each a in d.getOrDefault("IncorrectAnswers", nothing) do
+      if a != "" and a != nothing then
+        incorrects.push(a)
+      end if
+    end for
+  end if
+  if best == "" or len(incorrects) < 1 then
+    return nothing
+  end if
+  # use first 3 incorrect answers (deterministic)
+  set pool to [{label: "A", text: best}]
+  set n to 0
+  for each a in incorrects do
+    if n >= 3 then
+      break
+    end if
+    pool.push({label: chr(66 + n), text: a})
+    set n to n plus 1
+  end for
+  return {question: d.Question, options: pool, answerIndex: 0}
+end function
+
+function parseGsm8k with line doing
+  set d to _json.parse(line)
+  if d.question == nothing then
+    return nothing
+  end if
+  set ansText to d.answer
+  set finalNum to ""
+  if ansText != nothing then
+    set parts to ansText.split("####")
+    if len(parts) == 2 then
+      set numStr to parts[1].trim().replace(",", "")
+      set finalNum to numStr
+    end if
+  end if
+  return {question: d.question, gold: finalNum}
+end function
+
+# ---- dataset runners ----
+function runMcqBench with engine, name, file, parser, limitN doing
+  print "[bench] {name} starting..."
+  set t0 to timestamp()
+  set r to _mcq.evalMcqDataset(engine, BENCH_DIR + "/" + file, limitN, parser)
+  set dt to (timestamp() minus t0) / 1000.0
+  print "[bench] {name}: accuracy={r.accuracy} ({r.correct}/{r.total}, grounded={r.grounded}, skipped={r.skipped}, {dt}s)"
+  return {name: name, accuracy: r.accuracy, correct: r.correct, total: r.total, seconds: dt, file: file}
+end function
+
+function runGsm8k with engine, file, limitN doing
+  print "[bench] gsm8k starting (calculator tool on word problems)..."
+  set f to _mcq._openReader(BENCH_DIR + "/" + file)
+  set total to 0
+  set correct to 0
+  set attempted to 0
+  loop
+    set line to f.nextLine()
+    if line == nothing then
+      break
+    end if
+    if limitN > 0 and total >= limitN then
+      break
+    end if
+    set item to parseGsm8k(line)
+    if item == nothing then
+      continue
+    end if
+    set total to total plus 1
+    # engine path: agent mode with calculator tool
+    set res to engine.agent(item.question, "_bench_gsm8k")
+    set ans to res.answer
+    # extract last number in the answer as the engine's final answer
+    set lastNum to ""
+    set cur to ""
+    for each c in ans.chars() do
+      if (ord(c) >= 48 and ord(c) <= 57) or c == "." or c == "-" then
+        set cur to cur + c
+      else
+        if len(cur) > 0 then
+          set lastNum to cur
+          set cur to ""
+        end if
+      end if
+    end for
+    if len(cur) > 0 then
+      set lastNum to cur
+    end if
+    if len(lastNum) > 0 and len(item.gold) > 0 then
+      set attempted to attempted plus 1
+      set a to float(lastNum)
+      set g to float(item.gold)
+      if abs(a minus g) < 0.01 then
+        set correct to correct plus 1
+      end if
+    end if
+    if total mod 100 == 0 then
+      print "    gsm8k: {total} tried, {correct} correct"
+    end if
+  end loop
+  f.close()
+  set acc to 0.0
+  if total > 0 then
+    set acc to (correct times 100.0) / total
+  end if
+  print "[bench] gsm8k: accuracy={acc} ({correct}/{total}, attempted={attempted})"
+  return {name: "gsm8k", accuracy: acc, correct: correct, total: total, seconds: 0, file: file}
+end function
+
+function runIslamicBench with engine, limitN doing
+  # Built from the authentic store itself: which surah:ayah contains this translation?
+  print "[bench] islamic-ayah-attribution starting (from authentic store)..."
+  set rows to engine.retriever.conn.query(
+    """select title, body from docs where domain = 'quran-en' and subtitle = 'eng_abulalamaududi'
+       and title like 'Quran %' order by id limit 800""", [])
+  set total to 0
+  set correct to 0
+  for each row in rows do
+    if limitN > 0 and total >= limitN then
+      break
+    end if
+    set ref to row.title.split(" ")[1]
+    set segs to ref.split(":")
+    if len(segs) != 2 then
+      continue
+    end if
+    set ch to int(segs[0])
+    set v to int(segs[1])
+    if v <= 3 or ch == 1 then
+      continue
+    end if
+    # distractor refs: nearby ayahs in the same surah (hard negatives)
+    set v2 to v plus 2
+    set v3 to v minus 2
+    if v3 <= 0 then
+      set v3 to v plus 4
+    end if
+    set opts to [
+      {label: "A", text: row.body},
+      {label: "B", text: "Quran {ch}:{v2}"},
+      {label: "C", text: "Quran {ch}:{v3}"}
+    ]
+    # deterministic rotation of the correct position
+    set seed to (ch times 31 plus v) mod 3
+    set ordered to []
+    set k to 0
+    for each o in opts do
+      if k == seed then
+        ordered.push({label: "X", text: row.body, correct: true})
+      elif o.text != row.body then
+        ordered.push({label: "X", text: o.text, correct: false})
+      end if
+      set k to k plus 1
+    end for
+    if len(ordered) < 3 then
+      continue
+    end if
+    # ask: which reference does this ayah belong to? engine answers via exact lookup
+    set q to "Which surah and verse is this ayah from: \"{row.body[0 until 120]}\""
+    set r to engine.ask(q, "_bench_islamic")
+    set total to total plus 1
+    # the engine's exact-ref path or retrieval should surface the true reference
+    set found to false
+    for each c in r.citations do
+      if c.ref == "Quran {ch}:{v}" then
+        set found to true
+      end if
+    end for
+    if found then
+      set correct to correct plus 1
+    end if
+    if total mod 50 == 0 then
+      print "    islamic: {total} tried, {correct} correct"
+    end if
+  end for
+  set acc to 0.0
+  if total > 0 then
+    set acc to (correct times 100.0) / total
+  end if
+  print "[bench] islamic-ayah-attribution: accuracy={acc} ({correct}/{total})"
+  return {name: "islamic-ayah-attribution", accuracy: acc, correct: correct, total: total, seconds: 0, file: "built-from-store"}
+end function
+
+# ---- main ----
+set storePath to _env.get("BIRR_STORE")
+if storePath == nothing then
+  set storePath to "/home/z/my-project/BirrScript-Beta-Showcases-BI-IDNILLAH/showcases/birrllm-alpha1/store/birr-knowledge.db"
+end if
+set engine to new BirrLLMAlpha1(storePath)
+
+print "BIRRLM ALPHA1 BATTLE TEST — BismiLLAH. Store: {storePath}"
+print "meta total docs: {engine.retriever.meta('total_docs')}"
+set results to []
+
+if benchEnabled("mmlu") then
+  results.push(runMcqBench(engine, "mmlu", "mmlu-test.jsonl", parseMmlu, limitN))
+end if
+if benchEnabled("arc") then
+  results.push(runMcqBench(engine, "arc-challenge", "arc-challenge-test.jsonl", parseArc, limitN))
+end if
+if benchEnabled("openbookqa") then
+  results.push(runMcqBench(engine, "openbookqa", "openbookqa-test.jsonl", parseObqa, limitN))
+end if
+if benchEnabled("commonsenseqa") then
+  results.push(runMcqBench(engine, "commonsenseqa", "commonsenseqa-validation.jsonl", parseCsqa, limitN))
+end if
+if benchEnabled("sciq") then
+  results.push(runMcqBench(engine, "sciq", "sciq-test.jsonl", parseSciq, limitN))
+end if
+if benchEnabled("truthfulqa") then
+  results.push(runMcqBench(engine, "truthfulqa-mc1-style", "truthfulqa-generation.jsonl", parseTruthfulqa, limitN))
+end if
+if benchEnabled("gsm8k") then
+  results.push(runGsm8k(engine, "gsm8k-test.jsonl", limitN))
+end if
+if benchEnabled("islamic") then
+  results.push(runIslamicBench(engine, limitN))
+end if
+
+# ---- write report ----
+set out to {model: "BirrLLM Alpha1", store: storePath,
+  totalDocs: engine.retriever.meta("total_docs"), limit: limitN, results: results,
+  generatedAt: _env.get("BIRR_BENCH_STAMP")}
+set outPath to _env.get("BIRR_BENCH_OUT")
+if outPath == nothing then
+  set outPath to "benchmarks/results/latest.json"
+end if
+_fs.writeText(outPath, _json.stringify(out, true))
+print "report written: {outPath}"
+engine.close()
+print "BATTLE TEST COMPLETE — AlhamduliLLAH"
