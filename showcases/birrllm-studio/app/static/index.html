@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BirrLLM Studio — build and fine-tune grounded LLMs</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">✦</div>
+        <div>
+          <h1>BirrLLM Studio</h1>
+          <p class="tagline">fine-tune weights · inspect retrieval · build grounded engines · all in BirrScript</p>
+        </div>
+      </div>
+      <div class="status" id="statusChip"><span class="dot"></span><span id="statusText">connecting…</span></div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="studio sections">
+      <button class="tab active" data-tab="overview" role="tab" aria-selected="true">Overview</button>
+      <button class="tab" data-tab="weights" role="tab" aria-selected="false">Weights</button>
+      <button class="tab" data-tab="bench" role="tab" aria-selected="false">Test Bench</button>
+      <button class="tab" data-tab="build" role="tab" aria-selected="false">Build LLM</button>
+      <button class="tab" data-tab="sandbox" role="tab" aria-selected="false">Sandbox Chat</button>
+    </nav>
+
+    <main class="content">
+      <section id="tab-overview" class="panel active" aria-label="overview">
+        <div class="grid two">
+          <div class="card">
+            <h2>Engine</h2>
+            <p class="big" id="engineName">—</p>
+            <p id="engineMeta" class="muted">—</p>
+            <h3>Store composition</h3>
+            <table id="sourceTable"><thead><tr><th>Source</th><th>Docs</th></tr></thead><tbody></tbody></table>
+          </div>
+          <div class="card">
+            <h2>Memory</h2>
+            <p id="memoryStats" class="muted">—</p>
+            <h3>Active profile</h3>
+            <p id="activeProfile" class="muted">default (full store, all domains)</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-weights" class="panel" aria-label="weights">
+        <div class="card">
+          <h2>Retrieval weights (live fine-tuning)</h2>
+          <p class="muted">BM25 column weights decide how strongly document titles vs bodies drive ranking.</p>
+          <div class="slider-row">
+            <label for="titleWeight">Title weight <span id="titleWeightVal">2.0</span></label>
+            <input type="range" id="titleWeight" min="0.5" max="12" step="0.5" value="2">
+          </div>
+          <div class="slider-row">
+            <label for="bodyWeight">Body weight <span id="bodyWeightVal">1.0</span></label>
+            <input type="range" id="bodyWeight" min="0.5" max="6" step="0.5" value="1">
+          </div>
+          <button id="applyWeights" class="primary">Apply weights</button>
+          <span id="weightsMsg" class="msg-line"></span>
+        </div>
+      </section>
+
+      <section id="tab-bench" class="panel" aria-label="test bench">
+        <div class="card">
+          <h2>Test bench (retrieval transparency)</h2>
+          <form id="benchForm">
+            <input type="text" id="benchQuestion" placeholder="Ask a question to inspect retrieval + answer…" maxlength="500">
+            <button type="submit" class="primary">Run</button>
+          </form>
+          <div id="benchHits"></div>
+          <div id="benchAnswer"></div>
+        </div>
+      </section>
+
+      <section id="tab-build" class="panel" aria-label="build llm">
+        <div class="card">
+          <h2>Build a grounded LLM profile</h2>
+          <p class="muted">A profile names a new engine: which domains it sees and how retrieval is weighted. Profiles persist and can be applied at any time.</p>
+          <form id="profileForm">
+            <input type="text" id="profileName" placeholder="Profile name (e.g. tafsir-scholar)" maxlength="40">
+            <select id="profileDomains" multiple size="6">
+              <option value="">— all domains (default) —</option>
+              <option value="quran-en">quran-en</option>
+              <option value="quran-ar">quran-ar</option>
+              <option value="hadith-en">hadith-en</option>
+              <option value="hadith-ar">hadith-ar</option>
+              <option value="wiki">wiki</option>
+              <option value="knowledge">knowledge</option>
+              <option value="curated">curated</option>
+              <option value="coding">coding</option>
+              <option value="science">science</option>
+            </select>
+            <button type="submit" class="primary">Build &amp; apply</button>
+          </form>
+          <p class="muted" id="buildMsg"></p>
+          <h3>Saved profiles</h3>
+          <div id="profileList"></div>
+        </div>
+      </section>
+
+      <section id="tab-sandbox" class="panel" aria-label="sandbox chat">
+        <div class="card">
+          <h2>Sandbox chat</h2>
+          <div id="chatLog" class="chatlog" aria-live="polite"></div>
+          <form id="chatForm">
+            <input type="text" id="chatInput" placeholder="Ask the engine…" maxlength="2000">
+            <button type="submit" class="primary">Send</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>BirrLLM Studio · every change applies live to the running BirrScript engine · nothing leaves this machine</p>
+    </footer>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

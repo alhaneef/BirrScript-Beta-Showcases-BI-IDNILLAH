@@ -1,0 +1,161 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# text.birr — BirrLLM Alpha1 text pipeline: Unicode/Arabic normalization, tokenization,
+# stopword removal, light stemming, FTS5 query construction. Pure functions only.
+# Astaghfirullaaha wa atoobu ilayh.
+
+function stripArabicDiacritics with s doing
+  # U+064B..U+065F tashkeel, U+0670 superscript alef, U+06D6..U+06ED Quranic annotations
+  set out to ""
+  for each ch in s.chars() do
+    set code to ord(ch)
+    if code >= 1615 and code <= 1631 then
+      continue
+    end if
+    if code == 1648 or (code >= 1750 and code <= 1773) then
+      continue
+    end if
+    set out to out + ch
+  end for
+  return out
+end function
+
+function normalizeArabic with s doing
+  set t to stripArabicDiacritics(s)
+  set t to t.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
+  set t to t.replace("ى", "ي").replace("ئ", "ي").replace("ؤ", "و")
+  set t to t.replace("ة", "ه").replace("ـ", "")
+  return t
+end function
+
+set EN_STOPWORDS to ["the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+  "am", "do", "does", "did", "done", "of", "in", "on", "at", "to", "for", "from", "by",
+  "with", "about", "into", "over", "after", "before", "and", "or", "but", "if", "then",
+  "else", "it", "its", "this", "that", "these", "those", "i", "you", "he", "she", "we",
+  "they", "me", "him", "her", "us", "them", "my", "your", "his", "as", "so", "than",
+  "too", "very", "can", "could", "should", "would", "will", "shall", "may", "might",
+  "must", "have", "has", "had", "not", "no", "there", "here", "when", "where", "what",
+  "which", "who", "whom", "whose", "why", "how", "all", "any", "some", "such", "own",
+  "same", "just", "also", "up", "down", "out", "off", "again", "once", "more", "most",
+  "other", "because", "while", "during", "between", "against", "does", "tell", "give"]
+
+function isStopword with w doing
+  return EN_STOPWORDS contains w
+end function
+
+function lightStem with w doing
+  if len(w) > 4 and w.endsWith("ing") then
+    return w[0 until len(w) minus 3]
+  end if
+  if len(w) > 4 and w.endsWith("ies") then
+    return w[0 until len(w) minus 3] + "y"
+  end if
+  if len(w) > 3 and w.endsWith("es") then
+    return w[0 until len(w) minus 2]
+  end if
+  if len(w) > 3 and w.endsWith("ed") then
+    return w[0 until len(w) minus 2]
+  end if
+  if len(w) > 3 and w.endsWith("s") and not w.endsWith("ss") then
+    return w[0 until len(w) minus 1]
+  end if
+  return w
+end function
+
+function hasArabic with s doing
+  for each ch in s.chars() do
+    set code to ord(ch)
+    if code >= 1536 and code <= 1791 then
+      return true
+    end if
+  end for
+  return false
+end function
+
+function normalizeText with s doing
+  set t to s.lower()
+  set out to ""
+  for each ch in t.chars() do
+    set code to ord(ch)
+    if (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or (code >= 1536 and code <= 1791) then
+      set out to out + ch
+    else
+      set out to out + " "
+    end if
+  end for
+  set out to normalizeArabic(out)
+  # compound fixups: apostrophe splits and honorific phrases
+  set out to out.replace("qur an", "quran")
+  set out to out.replace("sallallahu alayhi wa sallam", "sallallahu alayhi wasallam")
+  set out to out.replace("subhanahu wa ta ala", "subhanahu wataala")
+  set parts to []
+  for each p in out.split(" ") do
+    if len(p) > 0 then
+      parts.push(p)
+    end if
+  end for
+  return parts.join(" ")
+end function
+
+function tokenize with s doing
+  # content tokens: normalized, stopwords removed, lightly stemmed (ASCII only)
+  set norm to normalizeText(s)
+  set out to []
+  for each w in norm.split(" ") do
+    if len(w) < 2 then
+      continue
+    end if
+    if hasArabic(w) then
+      out.push(w)
+      continue
+    end if
+    if isStopword(w) then
+      continue
+    end if
+    out.push(lightStem(w))
+  end for
+  return out.distinct()
+end function
+
+function ftsQuery with s, maxTerms defaulting to 14 doing
+  # Build an FTS5 MATCH expression: quoted OR-joined tokens plus the phrase form.
+  set toks to tokenize(s)
+  if len(toks) == 0 then
+    return ""
+  end if
+  set parts to []
+  set n to 0
+  for each t in toks do
+    if n >= maxTerms then
+      break
+    end if
+    parts.push("\"{t}\"")
+    set n to n plus 1
+  end for
+  set q to parts.join(" OR ")
+  if len(toks) > 1 and len(toks) <= 6 then
+    set phrase to []
+    for each t in toks do
+      phrase.push("\"{t}\"")
+    end for
+    set q to q + " OR (" + phrase.join(" ") + ")"
+  end if
+  return q
+end function
+
+function overlapCount with tokensA, titleText doing
+  set t to normalizeText(titleText)
+  set n to 0
+  for each tok in tokensA do
+    if (" {t} " contains " {tok} ") then
+      set n to n plus 1
+    end if
+  end for
+  return n
+end function
+
+# Astaghfirullaaha wa atoobu ilayh.

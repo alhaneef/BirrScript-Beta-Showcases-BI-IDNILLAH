@@ -878,6 +878,11 @@ function toJsonSafe(v: BirrV): unknown {
     return o;
   }
   if (v instanceof BirrList) return v.items.map(toJsonSafe);
+  // JSON cannot serialize BigInt (BirrScript Int): convert safe-range ints to Number
+  if (typeof v === "bigint") {
+    if (v >= BigInt(Number.MIN_SAFE_INTEGER) && v <= BigInt(Number.MAX_SAFE_INTEGER)) return Number(v);
+    return v.toString();
+  }
   return v;
 }
 

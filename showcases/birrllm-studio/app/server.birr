@@ -1,0 +1,305 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# server.birr — THE ENTIRE birrllm-studio application in BirrScript: engine overview,
+# live weight tuning, retrieval-transparent test bench, LLM profile builder (build new
+# grounded engines from the store), and a sandbox chat per profile.
+# Astaghfirullaaha wa atoobu ilayh.
+
+import web from "std/webserver"
+import _json from "std/json"
+import _fs from "std/fs"
+import _env from "std/env"
+import all from "../engine/birrllm.birr"
+
+# ---------- configuration ----------
+set PORT to 3101
+set portEnv to _env.get("PORT")
+if portEnv != nothing then
+  set PORT to int(portEnv)
+end if
+set STORE_PATH to _env.get("BIRR_STORE")
+if STORE_PATH == nothing then
+  set STORE_PATH to "store/birr-knowledge.db"
+end if
+set PROFILE_DIR to "data/profiles"
+_fs.writeText(PROFILE_DIR + "/.keep", "")
+set INDEX_HTML to _fs.readText("app/static/index.html")
+set startedAt to timestamp()
+
+# ---------- engine ----------
+set engine to new BirrLLMAlpha1(STORE_PATH)
+engine.attachMemory("store/birrllm-studio-memory.db")
+
+# ---------- helpers ----------
+set rateBuckets to {}
+set RATE_LIMIT to 60
+
+function rateLimited with session doing
+  set nowMin to timestamp() / 60000
+  set key to "{session}:{nowMin}"
+  set cur to rateBuckets.getOrDefault(key, 0)
+  if cur >= RATE_LIMIT then
+    return true
+  end if
+  rateBuckets.put(key, cur plus 1)
+  return false
+end function
+
+function securityHeaders doing
+  return {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'"
+  }
+end function
+
+function jsonResponse with obj, status defaulting to 200 doing
+  return {json: obj, status: status, headers: securityHeaders()}
+end function
+
+function htmlResponse with body doing
+  return {html: body, status: 200, headers: securityHeaders()}
+end function
+
+function safeStatic with name doing
+  if name == "app.js" then
+    return _fs.readText("app/static/app.js")
+  end if
+  if name == "styles.css" then
+    return _fs.readText("app/static/styles.css")
+  end if
+  return nothing
+end function
+
+function validProfileName with name doing
+  if name == nothing or name is not a String then
+    return false
+  end if
+  if len(name) < 2 or len(name) > 40 then
+    return false
+  end if
+  for each ch in name.chars() do
+    set ok to (ord(ch) >= 48 and ord(ch) <= 57) or (ord(ch) >= 65 and ord(ch) <= 90) or (ord(ch) >= 97 and ord(ch) <= 122) or ch == "-" or ch == "_"
+    if not ok then
+      return false
+    end if
+  end for
+  return true
+end function
+
+# ---------- API ----------
+function handleStats doing
+  set srcCounts to []
+  for each row in engine.retriever.countBySource() do
+    srcCounts.push({source: row.source, docs: row.n})
+  end for
+  set memStats to engine.memory.stats()
+  return jsonResponse({ok: true, engine: engine.name, version: engine.version,
+    totalDocs: engine.retriever.meta("total_docs"), sources: srcCounts,
+    memory: memStats, weights: {titleWeight: engine.retriever.titleWeight, bodyWeight: engine.retriever.bodyWeight},
+    activeProfile: engine.profile, uptimeSeconds: (timestamp() minus startedAt) / 1000.0})
+end function
+
+function handleWeights with bodyText doing
+  set parsed to nothing
+  try
+    set parsed to _json.parse(bodyText)
+  catch e
+    set parsed to nothing
+  end try
+  if parsed == nothing then
+    return jsonResponse({ok: false, error: "JSON body required"}, 400)
+  end if
+  set tw to parsed.getOrDefault("titleWeight", engine.retriever.titleWeight)
+  set bw to parsed.getOrDefault("bodyWeight", engine.retriever.bodyWeight)
+  engine.retriever.setWeights(tw, bw)
+  return jsonResponse({ok: true, weights: {titleWeight: engine.retriever.titleWeight, bodyWeight: engine.retriever.bodyWeight}})
+end function
+
+function handleBench with bodyText doing
+  set parsed to nothing
+  try
+    set parsed to _json.parse(bodyText)
+  catch e
+    set parsed to nothing
+  end try
+  if parsed == nothing or parsed.question == nothing then
+    return jsonResponse({ok: false, error: "question required"}, 400)
+  end if
+  set session to "studio"
+  if rateLimited(session) then
+    return jsonResponse({ok: false, error: "rate limit"}, 429)
+  end if
+  set q to parsed.question
+  set hits to engine.retriever.search(q, {domains: engine.effectiveDomains(), limit: 6})
+  set transparency to []
+  for each h in hits do
+    transparency.push({title: h.title, domain: h.domain, score: h.score, snippet: h.snippet, subtitle: h.subtitle})
+  end for
+  set r to engine.ask(q, "studio-bench")
+  return jsonResponse({ok: true, answer: r.answer, citations: r.citations,
+    intent: r.intent, confidence: r.confidence, latencyMs: r.latencyMs, hits: transparency})
+end function
+
+function handleProfilesGet doing
+  set names to []
+  set listing to _fs.listDir(PROFILE_DIR)
+  for each f in listing do
+    if f.endsWith(".json") then
+      names.push(f[0 until len(f) minus 5])
+    end if
+  end for
+  return jsonResponse({ok: true, profiles: names, active: engine.profile})
+end function
+
+function handleProfilesPost with bodyText doing
+  set parsed to nothing
+  try
+    set parsed to _json.parse(bodyText)
+  catch e
+    set parsed to nothing
+  end try
+  if parsed == nothing or not validProfileName(parsed.name) then
+    return jsonResponse({ok: false, error: "profile needs a safe name (letters, digits, - and _)"}, 400)
+  end if
+  set profile to {name: parsed.name}
+  set doms to parsed.getOrDefault("domains", nothing)
+  if doms != nothing then
+    profile.put("domains", doms)
+  end if
+  profile.put("titleWeight", parsed.getOrDefault("titleWeight", 2.0))
+  profile.put("bodyWeight", parsed.getOrDefault("bodyWeight", 1.0))
+  set safeName to parsed.name
+  _fs.writeText("{PROFILE_DIR}/{safeName}.json", _json.stringify(profile, true))
+  engine.applyProfile(profile)
+  return jsonResponse({ok: true, applied: profile})
+end function
+
+function handleProfileApply with bodyText doing
+  set parsed to nothing
+  try
+    set parsed to _json.parse(bodyText)
+  catch e
+    set parsed to nothing
+  end try
+  if parsed == nothing or not validProfileName(parsed.name) then
+    return jsonResponse({ok: false, error: "name required"}, 400)
+  end if
+  set safeName to parsed.name
+  set p to "{PROFILE_DIR}/{safeName}.json"
+  set raw to nothing
+  try
+    set raw to _fs.readText(p)
+  catch e
+    set raw to nothing
+  end try
+  if raw == nothing then
+    return jsonResponse({ok: false, error: "profile not found"}, 404)
+  end if
+  set profile to _json.parse(raw)
+  engine.applyProfile(profile)
+  return jsonResponse({ok: true, applied: profile})
+end function
+
+function handleChat with bodyText doing
+  set parsed to nothing
+  try
+    set parsed to _json.parse(bodyText)
+  catch e
+    set parsed to nothing
+  end try
+  if parsed == nothing or parsed.message == nothing then
+    return jsonResponse({ok: false, error: "message required"}, 400)
+  end if
+  set session to parsed.getOrDefault("session", "sandbox")
+  if rateLimited(session) then
+    return jsonResponse({ok: false, error: "rate limit"}, 429)
+  end if
+  set r to engine.ask(parsed.message, session)
+  set cites to []
+  for each c in r.citations do
+    cites.push({ref: c.ref, edition: c.edition, domain: c.domain})
+  end for
+  return jsonResponse({ok: true, answer: r.answer, citations: cites,
+    intent: r.intent, confidence: r.confidence, latencyMs: r.latencyMs})
+end function
+
+# ---------- router ----------
+function route with req doing
+  set path to req.path
+  if path == "/" then
+    return htmlResponse(INDEX_HTML)
+  end if
+  if path.startsWith("/static/") then
+    set asset to path[8 until len(path)]
+    set body to safeStatic(asset)
+    if body == nothing then
+      return jsonResponse({ok: false, error: "not found"}, 404)
+    end if
+    set h to securityHeaders()
+    set ctype to "text/plain; charset=utf-8"
+    if asset.endsWith(".js") then
+      set ctype to "application/javascript; charset=utf-8"
+    end if
+    if asset.endsWith(".css") then
+      set ctype to "text/css; charset=utf-8"
+    end if
+    h.put("content-type", ctype)
+    return {body: body, status: 200, headers: h}
+  end if
+  if path == "/health" then
+    return jsonResponse({ok: true, status: "healthy"})
+  end if
+  if path == "/api/stats" then
+    return handleStats()
+  end if
+  if path == "/api/weights" then
+    if req.method != "POST" then
+      return jsonResponse({ok: false, error: "POST required"}, 405)
+    end if
+    return handleWeights(req.body)
+  end if
+  if path == "/api/bench" then
+    if req.method != "POST" then
+      return jsonResponse({ok: false, error: "POST required"}, 405)
+    end if
+    return handleBench(req.body)
+  end if
+  if path == "/api/profiles" then
+    if req.method == "POST" then
+      return handleProfilesPost(req.body)
+    end if
+    return handleProfilesGet()
+  end if
+  if path == "/api/profile/apply" then
+    if req.method != "POST" then
+      return jsonResponse({ok: false, error: "POST required"}, 405)
+    end if
+    return handleProfileApply(req.body)
+  end if
+  if path == "/api/chat" then
+    if req.method != "POST" then
+      return jsonResponse({ok: false, error: "POST required"}, 405)
+    end if
+    return handleChat(req.body)
+  end if
+  return jsonResponse({ok: false, error: "not found"}, 404)
+end function
+
+function handler with req doing
+  set res to nothing
+  try
+    set res to route(req)
+  catch e
+    set res to jsonResponse({ok: false, error: "internal error: {e}"}, 500)
+  end try
+  return res
+end function
+
+set server to web.serve({port: PORT}, handler)
+print "birrllm-studio (BirrScript) listening on port {server.port} — BismiLLAH"

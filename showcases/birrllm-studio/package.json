@@ -1,27 +1,15 @@
 {
   "name": "birrllm-studio",
-  "version": "1.0.0",
-  "description": "BismiLLAH. BirrLLM Alpha1 Studio: a rich GUI to fine-tune and improve the LLM (pack editing, domain-weight fine-tuning, retrieval test bench) and build new knowledge-grounded LLMs from scratch with sandboxed previews. Fully offline. Astaghfirullaaha wa atoobu ilayh.",
+  "version": "2.0.0",
+  "description": "BismiLLAH. birrllm-studio: Studio GUI fully written in BirrScript - fine-tune retrieval weights live, inspect retrieval, build grounded LLM profiles from the store. Astaghfirullaaha wa atoobu ilayh.",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "tsx server.ts",
-    "dev": "tsx watch server.ts",
-    "test": "bun test ./tests/studio.test.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
-  },
-  "dependencies": {
-    "@hono/node-server": "^1.13.0",
-    "hono": "^4.6.0",
-    "tsx": "^4.19.0"
-  },
-  "devDependencies": {
-    "@types/bun": "^1.1.0",
-    "@types/node": "^20.14.0",
-    "typescript": "^5.6.0"
+    "start": "bun bootstrap.ts",
+    "dev": "bun bootstrap.ts",
+    "build:store": "bash tools/build-store.sh"
   },
   "engines": {
-    "node": ">=18"
-  },
-  "license": "MIT"
+    "bun": ">=1.1"
+  }
 }

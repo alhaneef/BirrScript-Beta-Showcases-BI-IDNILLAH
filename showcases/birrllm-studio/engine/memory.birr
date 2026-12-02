@@ -1,0 +1,142 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# memory.birr — BirrLLM Alpha1 robust memory: persistent sessions, turns, and semantic
+# facts (name, place, preferences) stored in a compact SQLite sidecar. Survives restarts;
+# bounded recall to keep RAM tiny.
+# Astaghfirullaaha wa atoobu ilayh.
+
+import _sqlite from "std/sqlite"
+
+set FACT_PATTERNS to [
+  {key: "name", prefix: "my name is"},
+  {key: "name", prefix: "i am called"},
+  {key: "name", prefix: "call me"},
+  {key: "place", prefix: "i live in"},
+  {key: "likes", prefix: "i like"},
+  {key: "likes", prefix: "i love"},
+  {key: "likes", prefix: "my favorite"},
+  {key: "likes", prefix: "my favourite"},
+  {key: "prefers", prefix: "i prefer"}
+]
+
+class Memory
+  property dbPath of String
+  property conn
+
+  constructor with dbPath doing
+    set this.dbPath to dbPath
+    set this.conn to _sqlite.open(dbPath)
+    this.conn.execute("PRAGMA journal_mode = WAL")
+    this.conn.execute("PRAGMA cache_size = -4000")
+    this.conn.execute("""create table if not exists turns (
+      id integer primary key autoincrement,
+      session text not null,
+      role text not null,
+      content text not null,
+      intent text default '',
+      ts real not null)""")
+    this.conn.execute("create index if not exists idx_turns_session on turns(session, id)")
+    this.conn.execute("""create table if not exists facts (
+      id integer primary key autoincrement,
+      session text not null,
+      key text not null,
+      value text not null,
+      weight real default 1.0,
+      ts real not null)""")
+    this.conn.execute("create index if not exists idx_facts_session on facts(session, key)")
+    this.conn.execute("""create table if not exists sessions (
+      name text primary key,
+      created real not null,
+      turns integer default 0)""")
+  end constructor
+
+  function nowTs doing
+    # seconds since epoch (Int ms from timestamp builtin, divided to Float seconds)
+    return timestamp() / 1000.0
+  end function
+
+  function ensureSession with session doing
+    set row to this.conn.queryOne("select name from sessions where name = ?", [session])
+    if row == nothing then
+      this.conn.execute("insert into sessions (name, created) values (?, ?)", [session, this.nowTs()])
+    end if
+  end function
+
+  function rememberTurn with session, role, content, intent defaulting to "" doing
+    this.ensureSession(session)
+    this.conn.execute("insert into turns (session, role, content, intent, ts) values (?, ?, ?, ?, ?)",
+      [session, role, content, intent, this.nowTs()])
+    this.conn.execute("update sessions set turns = turns + 1 where name = ?", [session])
+  end function
+
+  function recallTurns with session, limitN defaulting to 8 doing
+    set rows to this.conn.query(
+      "select role, content, intent from turns where session = ? order by id desc limit ?",
+      [session, limitN])
+    set out to []
+    for each r in rows.reversed() do
+      out.push({role: r.role, content: r.content, intent: r.intent})
+    end for
+    return out
+  end function
+
+  function extractFacts with session, rawText doing
+    set s to rawText.lower().replace(",", " ").replace(".", " ")
+    set orig to rawText.replace(",", " ").replace(".", " ")
+    set found to []
+    for each p in FACT_PATTERNS do
+      set idx to s.indexOf(p.prefix)
+      if idx >= 0 then
+        set rest to orig[idx plus len(p.prefix) until len(orig)].trim()
+        set words to rest.split(" ")
+        set value to []
+        for each w in words do
+          if len(w) == 0 then
+            continue
+          end if
+          value.push(w)
+          if len(value) >= 4 then
+            break
+          end if
+        end for
+        if len(value) > 0 then
+          set v to value.join(" ")
+          this.conn.execute("insert into facts (session, key, value, weight, ts) values (?, ?, ?, 1.0, ?)",
+            [session, p.key, v, this.nowTs()])
+          found.push({key: p.key, value: v})
+        end if
+      end if
+    end for
+    return found
+  end function
+
+  function facts with session doing
+    set rows to this.conn.query(
+      "select key, value, max(weight) as w, max(ts) as ts from facts where session = ? group by key, value order by ts desc limit 12",
+      [session])
+    return rows
+  end function
+
+  function clearSession with session doing
+    this.conn.execute("delete from turns where session = ?", [session])
+    this.conn.execute("delete from facts where session = ?", [session])
+    this.conn.execute("delete from sessions where name = ?", [session])
+  end function
+
+  function stats doing
+    set t to this.conn.queryOne("select count(*) as c from turns")
+    set f to this.conn.queryOne("select count(*) as c from facts")
+    set s to this.conn.queryOne("select count(*) as c from sessions")
+    return {turns: t.c, facts: f.c, sessions: s.c}
+  end function
+
+  function close doing
+    this.conn.close()
+  end function
+end class
+
+# Astaghfirullaaha wa atoobu ilayh.

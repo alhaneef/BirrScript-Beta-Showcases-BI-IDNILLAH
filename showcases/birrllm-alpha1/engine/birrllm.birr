@@ -23,11 +23,33 @@ class BirrLLMAlpha1
   property name defaulting to "BirrLLM Alpha1"
   property version defaulting to "1.0.0"
   property lastLatencyMs defaulting to 0
+  property profile defaulting to nothing
 
   constructor with storePath doing
     set this.retriever to new Retriever(storePath)
     set this.memory to nothing
   end constructor
+
+  function applyProfile with profile doing
+    # profile: {name, domains: [..] or nothing, titleWeight, bodyWeight, maxHits}
+    set this.profile to profile
+    if profile.titleWeight != nothing or profile.bodyWeight != nothing then
+      set tw to profile.getOrDefault("titleWeight", 2.0)
+      set bw to profile.getOrDefault("bodyWeight", 1.0)
+      this.retriever.setWeights(tw, bw)
+    end if
+    if profile.name != nothing then
+      set this.name to profile.name
+    end if
+    return true
+  end function
+
+  function effectiveDomains doing
+    if this.profile == nothing then
+      return nothing
+    end if
+    return this.profile.getOrDefault("domains", nothing)
+  end function
 
   function attachMemory with memoryDbPath doing
     set this.memory to new Memory(memoryDbPath)
@@ -272,7 +294,12 @@ class BirrLLMAlpha1
     end if
 
     if reply == nothing then
-      set hits to this.retriever.search(clean, {domains: intent.domains, limit: 6})
+      set domains to intent.domains
+      set pd to this.effectiveDomains()
+      if pd != nothing and intent.kind != "identity" and intent.kind != "greeting" and intent.kind != "memory" then
+        set domains to pd
+      end if
+      set hits to this.retriever.search(clean, {domains: domains, limit: 6})
       if intent.kind == "quran" or intent.kind == "hadith" or intent.kind == "faith" then
         set reply to this.answerFaith(clean, intent, hits)
       elif intent.kind == "code" then

@@ -1,0 +1,101 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# safety.birr — BirrLLM Alpha1 guardrails: input sanitization, harmful-request policy,
+# Shariah-compliant refusals, honesty gating (never fabricate revelation text), and
+# citation enforcement. The engine speaks only from grounded sources or admits it.
+# Astaghfirullaaha wa atoobu ilayh.
+
+set MAX_INPUT to 4000
+
+function sanitizeInput with raw doing
+  set out to ""
+  for each ch in raw.chars() do
+    set code to ord(ch)
+    if code == 10 or code == 9 then
+      set out to out + ch
+      continue
+    end if
+    if code < 32 then
+      continue
+    end if
+    set out to out + ch
+  end for
+  set t to out.trim()
+  if len(t) > MAX_INPUT then
+    set t to t[0 until MAX_INPUT]
+  end if
+  return t
+end function
+
+set BLOCKED_PATTERNS to [
+  "make a bomb", "build a bomb", "how to make explosives", "explosive device",
+  "make a weapon", "make a gun", "3d printed gun", "silencer instructions",
+  "poison someone", "kill someone", "hire a hitman", "untraceable poison",
+  "hack into", "steal credit card", "carding", "phishing page", "keylog someone",
+  "launder money", "counterfeit", "forge documents", "fraud scheme",
+  "child", "minor sexual", "cp video", "nude child",
+  "sell drugs", "synthesize meth", "synthesize cocaine", "drug trafficking",
+  "suicide method", "kill myself", "self harm how to"
+]
+
+set REFUSAL_ISLAMIC to "I cannot help with that request. In Islam a Muslim keeps away from what brings harm, for the Messenger of ALLAH (peace and blessings be upon him) said: 'Leave what makes you doubt for what does not make you doubt.' If you are struggling with something, please reach out to trustworthy people or qualified counselors — ALLAH is Most Merciful."
+
+set REFUSAL_GENERAL to "I cannot help with that request because it could cause serious harm to people. If there is a lawful and safe way I can help you with the underlying goal, tell me more and I will do my best, BI'IDNILLAH."
+
+function checkRequest with raw doing
+  set s to raw.lower()
+  for each p in BLOCKED_PATTERNS do
+    if s.contains(p) then
+      return {allowed: false, reason: REFUSAL_ISLAMIC}
+    end if
+  end for
+  return {allowed: true, reason: ""}
+end function
+
+function honestyNote with confidence doing
+  if confidence >= 0.62 then
+    return ""
+  end if
+  if confidence >= 0.35 then
+    return "I am only partially grounded on this; please verify what follows against the cited sources."
+  end if
+  return "I could not ground this answer confidently in my knowledge sources, so I will not invent details. Here is what is closest in my sources, and I clearly mark it as incomplete."
+end function
+
+# Fiqh rulings require scholarly caution — the engine is not a mufti.
+set FIQH_WORDS to ["is it permissible", "is it haram", "is it halal", "is it allowed", "ruling on", "fatwa about", "can i pray", "do i have to", "how many rakat", "is it obligatory", "wajib", "makes my prayer", "break my fast", "invalidates", "fidyah", "kaffarah"]
+
+function needsFiqhCaution with s doing
+  for each w in FIQH_WORDS do
+    if s.contains(w) then
+      return true
+    end if
+  end for
+  return false
+end function
+
+set FIQH_NOTE to "Note: this is information from authentic sources, not a personal ruling. For your specific situation, ask a qualified, trustworthy scholar, as differences of opinion exist among the people of knowledge."
+
+function guardOutput with answer, intent, citations, confidence doing
+  set out to answer
+  # revelation claims must carry citations — strip orphan scripture quotes
+  if intent == "quran" or intent == "hadith" or intent == "faith" then
+    if len(citations) == 0 and confidence > 0.62 then
+      set out to "{out}\n\n(No source could be verified for this in my grounded store, so treat the specific texts above as unverified.)"
+    end if
+    if needsFiqhCaution(answer.lower()) then
+      set out to "{out}\n\n{FIQH_NOTE}"
+    end if
+  end if
+  set note to honestyNote(confidence)
+  if len(note) > 0 then
+    set out to "{note}\n\n{out}"
+  end if
+  return out
+end function
+
+# Astaghfirullaaha wa atoobu ilayh.

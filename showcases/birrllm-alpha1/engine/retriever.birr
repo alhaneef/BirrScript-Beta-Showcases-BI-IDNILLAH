@@ -27,6 +27,8 @@ set DOMAIN_WEIGHTS to {
 class Retriever
   property storePath of String
   property conn
+  property titleWeight defaulting to 2.0
+  property bodyWeight defaulting to 1.0
 
   constructor with storePath doing
     set this.storePath to storePath
@@ -35,6 +37,15 @@ class Retriever
     this.conn.execute("PRAGMA cache_size = -16000")
     this.conn.execute("PRAGMA temp_store = MEMORY")
   end constructor
+
+  function setWeights with titleW, bodyW doing
+    if titleW > 0 then
+      set this.titleWeight to titleW
+    end if
+    if bodyW > 0 then
+      set this.bodyWeight to bodyW
+    end if
+  end function
 
   function meta with key doing
     set row to this.conn.queryOne("select value from store_meta where key = ?", [key])
@@ -123,7 +134,7 @@ class Retriever
     if domains == nothing then
       set sql to """select d.id as id, d.source as source, d.domain as domain, d.title as title,
         d.subtitle as subtitle, snippet(docs_fts, 1, '⟦', '⟧', ' … ', 28) as snip,
-        (-bm25(docs_fts, 2.0, 1.0)) as score
+        (-bm25(docs_fts, {this.titleWeight}, {this.bodyWeight})) as score
         from docs_fts f join docs d on d.id = f.rowid
         where docs_fts match ? order by score desc limit ?"""
       params.push(limitN)
@@ -135,7 +146,7 @@ class Retriever
       end for
       set sql to """select d.id as id, d.source as source, d.domain as domain, d.title as title,
         d.subtitle as subtitle, snippet(docs_fts, 1, '⟦', '⟧', ' … ', 28) as snip,
-        (-bm25(docs_fts, 2.0, 1.0)) as score
+        (-bm25(docs_fts, {this.titleWeight}, {this.bodyWeight})) as score
         from docs_fts f join docs d on d.id = f.rowid
         where docs_fts match ? and d.domain in ({conds.join(', ')}) order by score desc limit ?"""
       params.push(limitN)
