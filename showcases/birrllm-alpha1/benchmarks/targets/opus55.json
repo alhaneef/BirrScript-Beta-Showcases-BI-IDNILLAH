@@ -1,0 +1,41 @@
+{
+  "model": "Claude Opus 5.5",
+  "vendor": "Anthropic",
+  "released": "2026-09-22",
+  "sources": [
+    "Anthropic — Introducing Claude Opus 5.5 (published benchmark tables, 2026-09-22), via Vellum 'Claude Opus 5.5 Benchmarks Explained' (vellum.ai, 2026-09-22)",
+    "benchlm.ai GMMLU leaderboard (2026-11)",
+    "benchmarkheaven.com Scale SEAL SWE-bench Multimodal vendor-reported row (2026-09-22)",
+    "klu.ai Humanity's Last Exam full-set runs table"
+  ],
+  "metrics": {
+    "terminal_bench_4.0_xhigh": 66.4,
+    "frontiercode_v1.1_main_max": 54.4,
+    "cursorbench_4.0_peak": 57.8,
+    "gdpval_aa_v2.1_elo": 1846,
+    "automationbench": 52.5,
+    "humanitys_last_exam_with_tools": 67.7,
+    "humanitys_last_exam": 61.4,
+    "terminal_bench_science_0.1": 58.7,
+    "osworld_2.0_partial_pass": 81.8,
+    "chartography_with_tools": 89.0,
+    "scicode": 66.9,
+    "aa_intelligence_index_max": 58,
+    "aa_briefcase_elo": 1822,
+    "gmmlu": 94.3,
+    "swe_bench_multimodal_max": 61.4,
+    "pricing_per_mtok_usd": { "input": 4, "output": 20 }
+  },
+  "peer_table": {
+    "terminal_bench_4.0": { "claude-opus-5.5": 66.4, "gpt-6-astra": 57.9, "fable-5.1": 55.8, "opus-5": 52.3, "gpt-5.6-sol": 37.3 },
+    "frontiercode_v1.1_main": { "claude-opus-5.5": 54.4, "gpt-6-astra": 53.3, "fable-5.1": 50.3, "opus-5": 48.0, "gpt-5.6-sol": 47.5 },
+    "cursorbench_4.0": { "claude-opus-5.5": 57.8, "fable-5.1": 51.8, "opus-5": 46.6, "gpt-5.6-sol": 41.7 },
+    "humanitys_last_exam_with_tools": { "claude-opus-5.5": 67.7, "fable-5.1": 65.6, "opus-5": 63.6, "gpt-6-astra": 57.2 },
+    "terminal_bench_science_0.1": { "gpt-6-astra": 64.6, "claude-opus-5.5": 58.7, "fable-5.1": 52.6, "opus-5": 29.0, "gpt-5.6-sol": 22.4 },
+    "osworld_2.0_partial": { "claude-opus-5.5": 81.8, "fable-5.1": 80.7, "opus-5": 74.0 },
+    "chartography": { "claude-opus-5.5": 89.0, "fable-5.1": 88.4, "opus-5": 83.4 },
+    "gmmlu": { "claude-fable-5.2": 96.0, "claude-opus-5.5": 94.3 },
+    "swe_bench_multimodal": { "claude-opus-5.5": 61.4 }
+  },
+  "notes": "Opus 5.5's official table uses frontier-era agentic benchmarks. For honest comparison, BirrLLM Alpha1 runs the locally executable REAL datasets (MMLU, TruthfulQA, GSM8K, HumanEval, ARC-Challenge, OpenBookQA, SciQ, CommonsenseQA, MBPP, HellaSwag) plus a built Islamic-knowledge benchmark compiled from authentic Qur'an/Hadith corpora. Proxy mapping is documented in benchmarks/PROXY_MAPPING.md. Scores are computed by executing the engine on the real datasets; no number is estimated or fabricated."
+}
