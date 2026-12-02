@@ -46,6 +46,8 @@ function tokenize(text: string): string[] {
   return out;
 }
 
+export { tokenize, normalize };
+
 export class Retriever {
   private entries: KnowledgeEntry[] = [];
   private docTerms: Map<string, Map<string, number>> = new Map(); // entryId -> term -> tf
@@ -109,6 +111,14 @@ export class Retriever {
     const b = 0.75;
     const N = this.entries.length;
     const scores = new Map<string, number>();
+    const matched = new Map<string, Set<string>>();
+
+    const credit = (id: string, t: string, score: number): void => {
+      scores.set(id, (scores.get(id) ?? 0) + score);
+      let set = matched.get(id);
+      if (!set) { set = new Set(); matched.set(id, set); }
+      set.add(t);
+    };
 
     for (const t of qTerms) {
       const posting = this.inverted.get(t);
@@ -118,7 +128,7 @@ export class Retriever {
         const tf = this.docTerms.get(id)?.get(t) ?? 0;
         const dl = this.docLengths.get(id) ?? 1;
         const score = idf * ((tf * (k1 + 1)) / (tf + k1 * (1 - b + b * (dl / this.avgDocLength))));
-        scores.set(id, (scores.get(id) ?? 0) + score);
+        credit(id, t, score);
       }
     }
 
@@ -126,16 +136,21 @@ export class Retriever {
     for (const t of qTerms) {
       const topicHit = this.topicIndex.get(t);
       if (topicHit) {
-        for (const id of topicHit) scores.set(id, (scores.get(id) ?? 0) + 2.5);
+        for (const id of topicHit) credit(id, t, 2.5);
       }
     }
 
     const ranked = [...scores.entries()]
-      .map(([id, score]) => ({ entry: this.byId(id)!, score }))
+      .map(([id, score]) => ({ entry: this.byId(id)!, score, matchedTerms: [...(matched.get(id) ?? [])] }))
       .filter((r) => r.entry !== undefined)
       .sort((a, b2) => b2.score - a.score)
       .slice(0, limit);
     return ranked;
+  }
+
+  /** Document frequency: how many entries contain this token (used for honesty gating). */
+  docFreq(term: string): number {
+    return this.inverted.get(term)?.size ?? 0;
   }
 
   byId(id: string): KnowledgeEntry | undefined {

@@ -26,6 +26,8 @@ export interface CorpusPack {
 export interface RetrievedEntry {
   entry: KnowledgeEntry;
   score: number;
+  /** query terms that actually matched this entry (honesty gate for citations) */
+  matchedTerms?: string[];
 }
 
 export interface ToolResult {

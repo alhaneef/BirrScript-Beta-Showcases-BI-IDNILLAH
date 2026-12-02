@@ -12,6 +12,7 @@
  */
 import type { Citation, RetrievedEntry, ToolResult } from "./types.js";
 import type { Memory, MemoryTurn } from "./memory.js";
+import { tokenize } from "./retriever.js";
 
 export interface ComposeInput {
   message: string;
@@ -22,11 +23,44 @@ export interface ComposeInput {
   history: MemoryTurn[];
   persona: string;
   maxChars: number;
+  /** document frequency lookup from the retriever (honesty gating) */
+  docFreq: (term: string) => number;
 }
 
 /** Verses that carry Arabic render text first, then the Arabic above a rule quote. */
 function withArabic(entry: RetrievedEntry["entry"]): string {
   return entry.arabic ? `${entry.text}\n\n> ${entry.arabic}` : entry.text;
+}
+
+/**
+ * Honesty gate for citations: the rarest (most distinctive) query term must actually
+ * appear among the terms that matched the entry. Prevents confident-looking citations
+ * built only on generic overlapping words when the subject of the question is absent.
+ */
+function rarestTermCovered(
+  message: string,
+  best: RetrievedEntry | undefined,
+  docFreq: (term: string) => number,
+): boolean {
+  if (!best) return false;
+  const terms = [...new Set(tokenize(message))];
+  if (terms.length === 0) return true;
+  const rarest = [...terms].sort((a, b) => docFreq(a) - docFreq(b))[0];
+  return (best.matchedTerms ?? []).includes(rarest);
+}
+
+/** When the cited passage is a verse without Arabic, weave in the best Arabic-carrying passage. */
+function appendArabicFromRetrieved(
+  retrieved: RetrievedEntry[],
+  citedId: string,
+  parts: string[],
+  citations: Citation[],
+): void {
+  const carrier = retrieved.find((r) => r.entry.arabic && r.entry.id !== citedId);
+  if (carrier && carrier.entry.arabic) {
+    parts.push(`> ${carrier.entry.arabic}`);
+    citations.push({ id: carrier.entry.id, source: carrier.entry.source, score: carrier.score });
+  }
 }
 
 function trimToSentences(text: string, maxChars: number): string {
@@ -62,7 +96,7 @@ function nameTheQuestion(message: string): string {
  * - general: best-effort from retrieval + honest fallback
  */
 export function compose(input: ComposeInput): { text: string; citations: Citation[] } {
-  const { intent, retrieved, tools, memory, history, persona, message, maxChars } = input;
+  const { intent, retrieved, tools, memory, history, persona, message, maxChars, docFreq } = input;
   const userName = memory.userName();
   const parts: string[] = [];
   const citations: Citation[] = [];
@@ -108,6 +142,7 @@ export function compose(input: ComposeInput): { text: string; citations: Citatio
       const best = retrieved[0];
       parts.push(withArabic(best.entry));
       citations.push({ id: best.entry.id, source: best.entry.source, score: best.score });
+      if (!best.entry.arabic) appendArabicFromRetrieved(retrieved, best.entry.id, parts, citations);
 
       // weave a second, complementary passage when it adds real content
       if (retrieved.length > 1 && retrieved[1].score > best.score * 0.45) {
@@ -153,13 +188,16 @@ export function compose(input: ComposeInput): { text: string; citations: Citatio
     }
     parts.push("Ask me for a concrete example and I will produce one, Bi'idniLLAH.");
   } else {
-    // general intent
-    if (retrieved.length > 0 && retrieved[0].score > 1.2) {
+    // general intent - citations pass the honesty gate (rarest query term must be present)
+    const honest = rarestTermCovered(effectiveMessage, retrieved[0], docFreq);
+    if (retrieved.length > 0 && retrieved[0].score > 1.2 && honest) {
       parts.push(withArabic(retrieved[0].entry));
       citations.push({ id: retrieved[0].entry.id, source: retrieved[0].entry.source, score: retrieved[0].score });
-    } else if (retrieved.length > 0) {
+      if (!retrieved[0].entry.arabic) appendArabicFromRetrieved(retrieved, retrieved[0].entry.id, parts, citations);
+    } else if (retrieved.length > 0 && honest) {
       parts.push(withArabic(retrieved[0].entry));
       citations.push({ id: retrieved[0].entry.id, source: retrieved[0].entry.source, score: retrieved[0].score });
+      if (!retrieved[0].entry.arabic) appendArabicFromRetrieved(retrieved, retrieved[0].entry.id, parts, citations);
     } else if (!hasToolAnswer) {
       parts.push(
         `I do not have a grounded answer for "${nameTheQuestion(effectiveMessage)}" in my current knowledge packs, and I never invent one.`,

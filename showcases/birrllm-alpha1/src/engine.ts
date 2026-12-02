@@ -121,6 +121,7 @@ export class BirrLLMAlpha1 {
       history,
       persona: this.persona,
       maxChars: this.maxChars,
+      docFreq: (term: string) => this.retriever.docFreq(term),
     });
 
     // 5) safety + record
