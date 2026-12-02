@@ -154,10 +154,27 @@ for (const file of hadithFiles) {
 }
 console.log(`[hadith] done: ${committed} docs so far`);
 
+const benchDir = path.join(RAW_DIR, "benchmarks");
+
 // ============ 3. WIKIPEDIA (Simple English, full dump) ============
 const wikiFile = path.join(RAW_DIR, "wiki", "simplewiki-docs.jsonl");
+const wikiSubFile = path.join(RAW_DIR, "benchmarks", "wiki-simple-subset.jsonl");
 let wikiN = 0;
-if (fs.existsSync(wikiFile)) {
+if (fs.existsSync(wikiSubFile)) {
+  console.log("[wiki] ingesting rows-API subset (full articles)");
+  for (const line of fs.readFileSync(wikiSubFile, "utf8").split("\n")) {
+    if (!line || wikiN >= WIKI_MAX_DOCS) continue;
+    try {
+      const d = JSON.parse(line) as { title?: string; text?: string };
+      if (!d?.title || !d?.text) continue;
+      const body = d.text.replace(/\n+/g, " ").slice(0, WIKI_MAX_BODY);
+      if (body.length < 200) continue;
+      addDoc("wiki", "wiki", d.title, "Wikipedia (Simple)", body, { title: d.title });
+      wikiN++;
+    } catch { /* skip */ }
+  }
+  count("wiki", wikiN);
+} else if (fs.existsSync(wikiFile)) {
   console.log("[wiki] ingesting");
   for (const line of fs.readFileSync(wikiFile, "utf8").split("\n")) {
     if (!line || wikiN >= WIKI_MAX_DOCS) continue;
@@ -173,7 +190,6 @@ if (fs.existsSync(wikiFile)) {
 console.log(`[wiki] done: ${wikiN} docs, ${committed} total`);
 
 // ============ 4. BROAD KNOWLEDGE Q&A (TriviaQA + SQuAD, real sourced data) ============
-const benchDir = path.join(RAW_DIR, "benchmarks");
 const ingestJsonl = (file: string, fn: (d: Record<string, unknown>) => void): number => {
   const p = path.join(benchDir, file);
   if (!fs.existsSync(p)) return 0;

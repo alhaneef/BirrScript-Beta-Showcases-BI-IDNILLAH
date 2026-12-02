@@ -53,15 +53,97 @@ class BirrLLMAlpha1
     if top <= 0 then
       return 0.05
     end if
-    # saturating map: score 1 -> ~0.33, 3 -> ~0.6, 8 -> ~0.8, 20+ -> ~0.95
-    set c to top / (top plus 2.0)
-    if len(hits) >= 3 and hits[1].score > top times 0.6 then
+    # saturating map over relative BM25 score
+    set c to top / (top plus 1.5)
+    # coverage: multiple agreeing sources raise confidence
+    if len(hits) >= 3 then
+      set c to c plus 0.15
+    elif len(hits) == 2 then
       set c to c plus 0.08
     end if
-    if c > 0.95 then
-      set c to 0.95
+    # scripture documents are exact short texts: two+ ayah/hadith hits is strong grounding
+    set scriptureCount to 0
+    for each h in hits do
+      if h.domain == "quran-en" or h.domain == "hadith-en" or h.domain == "quran-ar" then
+        set scriptureCount to scriptureCount plus 1
+      end if
+    end for
+    if scriptureCount >= 2 then
+      set c to c plus 0.2
+    elif scriptureCount == 1 then
+      set c to c plus 0.1
+    end if
+    if c > 0.97 then
+      set c to 0.97
     end if
     return c
+  end function
+
+  function extractQuranRef with s doing
+    # finds "Quran 2:255" / "surah 2 verse 255" / "2:255" patterns; returns {ch, v} or nothing
+    set t to s.lower()
+    set parts to t.split(" ")
+    set n to len(parts)
+    for i from 0 until n do
+      set w to parts[i].replace(",", "").replace("?", "").replace(".", "").replace(":", "/")
+      set segs to w.split("/")
+      if len(segs) == 2 and len(segs[0]) > 0 and len(segs[1]) > 0 then
+        set okCh to true
+        set okV to true
+        for each c in segs[0].chars() do
+          if not (ord(c) >= 48 and ord(c) <= 57) then
+            set okCh to false
+          end if
+        end for
+        for each c in segs[1].chars() do
+          if not (ord(c) >= 48 and ord(c) <= 57) then
+            set okV to false
+          end if
+        end for
+        if okCh and okV then
+          set prev to ""
+          if i > 0 then
+            set prev to parts[i minus 1]
+          end if
+          set next to ""
+          if i plus 1 < n then
+            set next to parts[i plus 1]
+          end if
+          if t.contains("quran") or t.contains("surah") or t.contains("ayah") or t.contains("verse") or prev.contains("surah") or next.contains("verse") then
+            return {ch: int(segs[0]), v: int(segs[1])}
+          end if
+        end if
+      end if
+    end for
+    return nothing
+  end function
+
+  function answerAyahExact with ref doing
+    set rows to this.retriever.ayahExact(ref.ch, ref.v)
+    if len(rows) == 0 then
+      return nothing
+    end if
+    set arabic to ""
+    set english to []
+    set citations to []
+    for each r in rows do
+      if r.domain == "quran-ar" and len(arabic) == 0 then
+        set arabic to r.body
+        citations.push({ref: "Quran {ref.ch}:{ref.v}", edition: r.subtitle, domain: r.domain, title: r.title})
+      end if
+      if r.domain == "quran-en" and len(english) < 2 then
+        english.push("{r.body}")
+        citations.push({ref: "Quran {ref.ch}:{ref.v}", edition: r.subtitle, domain: r.domain, title: r.title})
+      end if
+    end for
+    set body to "Qur'an {ref.ch}:{ref.v}\n"
+    if len(arabic) > 0 then
+      set body to body + "\"{arabic}\"\n"
+    end if
+    for each e in english do
+      set body to body + "\"{e}\"\n"
+    end for
+    return {answer: body, citations: citations, confidence: 0.95}
   end function
 
   function answerFaith with query, intent, hits doing
@@ -176,6 +258,16 @@ class BirrLLMAlpha1
       set m to this.tryMath(clean)
       if m != nothing then
         set reply to m
+      end if
+    end if
+
+    if reply == nothing and intent.kind == "quran" then
+      set ref to this.extractQuranRef(clean)
+      if ref != nothing then
+        set exact to this.answerAyahExact(ref)
+        if exact != nothing then
+          set reply to exact
+        end if
       end if
     end if
 

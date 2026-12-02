@@ -58,12 +58,20 @@ class Retriever
       set domains to options.domains
     end if
     set rawQ to query
-    set q to _text.ftsQuery(rawQ)
+    # domain-indicator words are handled by intent domain scoping, not FTS matching
+    set contentQ to rawQ.lower()
+    for each indicator in ["quran", "koran", "surah", "hadith", "hadeeth", "sunnah", "ayaat"] do
+      set contentQ to contentQ.replace(indicator, " ")
+    end for
+    if len(_text.tokenize(contentQ)) == 0 then
+      set contentQ to rawQ
+    end if
+    set q to _text.ftsQuery(contentQ)
     if len(q) == 0 then
       return []
     end if
 
-    set hits to this.runFts(q, domains, limitN times 6)
+    set hits to this.runFts(q, domains, limitN times 10)
     # second pass with relaxed token form when the first is too thin
     if len(hits) < 3 then
       set relaxed to []
@@ -81,6 +89,13 @@ class Retriever
       set w to DOMAIN_WEIGHTS.getOrDefault(h.domain, 1.0)
       set ov to _text.overlapCount(toks, h.title)
       set boosted to (h.score plus 0.35 times ov) times w
+      # per-ayah documents are short and precise: boost them over long surah contexts
+      if h.title.startsWith("Quran ") and h.title.contains(":") then
+        set boosted to boosted times 1.8 plus 0.25
+      end if
+      if h.title.startsWith("Hadith ") then
+        set boosted to boosted times 1.5 plus 0.15
+      end if
       scored.push({id: h.id, source: h.source, domain: h.domain, title: h.title,
         subtitle: h.subtitle, snippet: h.snippet, score: boosted, raw: h.score})
     end for
@@ -108,9 +123,9 @@ class Retriever
     if domains == nothing then
       set sql to """select d.id as id, d.source as source, d.domain as domain, d.title as title,
         d.subtitle as subtitle, snippet(docs_fts, 1, '⟦', '⟧', ' … ', 28) as snip,
-        (-bm25(docs_fts, 6.0, 1.0)) as score
+        (-bm25(docs_fts, 2.0, 1.0)) as score
         from docs_fts f join docs d on d.id = f.rowid
-        where docs_fts match ? order by score limit ?"""
+        where docs_fts match ? order by score desc limit ?"""
       params.push(limitN)
     else
       set conds to []
@@ -120,9 +135,9 @@ class Retriever
       end for
       set sql to """select d.id as id, d.source as source, d.domain as domain, d.title as title,
         d.subtitle as subtitle, snippet(docs_fts, 1, '⟦', '⟧', ' … ', 28) as snip,
-        (-bm25(docs_fts, 6.0, 1.0)) as score
+        (-bm25(docs_fts, 2.0, 1.0)) as score
         from docs_fts f join docs d on d.id = f.rowid
-        where docs_fts match ? and d.domain in ({conds.join(', ')}) order by score limit ?"""
+        where docs_fts match ? and d.domain in ({conds.join(', ')}) order by score desc limit ?"""
       params.push(limitN)
     end if
     set rows to this.conn.query(sql, params)
@@ -144,8 +159,13 @@ class Retriever
 
   function ayahExact with chapter, verse doing
     set rows to this.conn.query(
-      "select id, domain, title, subtitle, body from docs where source = 'quran' and domain in ('quran-ar','quran-en') and title in (?, ?) order by domain",
-      ["Quran {chapter}:{verse}", "Surah {chapter}"])
+      """select id, domain, title, subtitle, body from docs
+         where source = 'quran' and domain in ('quran-ar','quran-en') and title = ?
+         order by case when domain = 'quran-ar' and subtitle like 'ara_quran%' then 0
+                       when domain = 'quran-ar' and subtitle like 'ara_kingfahad%' then 1
+                       when domain = 'quran-ar' then 2
+                       else 3 end, subtitle limit 12""",
+      ["Quran {chapter}:{verse}"])
     return rows
   end function
 
