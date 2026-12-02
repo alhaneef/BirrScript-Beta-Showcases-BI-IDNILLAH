@@ -21,6 +21,7 @@ import { compose } from "./generator.js";
 import { classifyIntent, sanitizeOutput, isReligiousQuery } from "./safety.js";
 
 const DEFAULT_PERSONA = "BirrLLM Alpha1";
+const SELF_ENTRY_ID = "general:about-birrllm-alpha1";
 const DEFAULT_MAX_RETRIEVED = 3;
 const DEFAULT_MAX_CHARS = 1800;
 
@@ -91,7 +92,14 @@ export class BirrLLMAlpha1 {
     const intent = classifyIntent(message);
 
     // 2) retrieve
-    const retrieved: RetrievedEntry[] = this.retriever.search(message, this.maxRetrieved);
+    let retrieved: RetrievedEntry[] = this.retriever.search(message, this.maxRetrieved);
+    // identity questions always surface the self-knowledge entry first
+    if (intent === "identity") {
+      const self = this.retriever.byId(SELF_ENTRY_ID);
+      if (self && !retrieved.some((r) => r.entry.id === SELF_ENTRY_ID)) {
+        retrieved = [{ entry: self, score: 999, matchedTerms: [] }, ...retrieved];
+      }
+    }
     // follow-up: augment with previous user topic for better retrieval
     const history = this.memory.contextWindow();
 

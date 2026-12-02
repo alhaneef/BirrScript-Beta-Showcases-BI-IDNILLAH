@@ -116,6 +116,43 @@ export function compose(input: ComposeInput): { text: string; citations: Citatio
     return { text: parts.join(" "), citations };
   }
 
+  // identity: answer from the self-knowledge entry (deterministic, always cited)
+  if (intent === "identity") {
+    const self = retrieved.find((r) => (r.entry.topics ?? []).some((t) => t.includes("who are you") || t.includes("birrllm")))
+      ?? retrieved[0];
+    if (self) {
+      parts.push(withArabic(self.entry));
+      citations.push({ id: self.entry.id, source: self.entry.source, score: self.score });
+    } else {
+      parts.push(
+        `I am ${persona}, a tiny fully offline knowledge-grounded engine: Qur'an, authentic Hadith, fiqh essentials, seerah, scholars, duas, Islamic history, comprehensive world knowledge, agentic tools and memory - always citing my sources, Bi'idniLLAH.`,
+      );
+    }
+    const text = trimToSentences(parts.join("\n\n"), maxChars);
+    return { text, citations };
+  }
+
+  // memory: surface what the engine remembers about the user, honestly
+  if (intent === "memory") {
+    const facts = memory.allFacts(6);
+    const knownName = memory.userName();
+    const bits: string[] = [];
+    if (knownName) bits.push(`your name is ${knownName}`);
+    for (const f of facts) {
+      if (f.key === "user-name") continue;
+      bits.push(f.value);
+    }
+    if (bits.length === 0) {
+      parts.push(
+        "I remember our conversation in this session and the facts you told me to remember. So far I have no facts stored about you - tell me things like 'remember that I wake up for Fajr at 5' and I will keep them, Bi'idniLLAH.",
+      );
+    } else {
+      parts.push(`Here is what I remember about you, Bi'idniLLAH: ${bits.join("; ")}.`);
+    }
+    const text = trimToSentences(parts.join("\n\n"), maxChars);
+    return { text, citations };
+  }
+
   // follow-up handling: short message referring to prior topic
   const followUp = /^(yes|no|ok|okay|continue|go on|more|tell me more|why|and then|so)\b/i.test(message.trim())
     && history.length > 0;

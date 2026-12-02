@@ -15,7 +15,8 @@ const PROFANITY = ["damn", "hell yeah", "bastard", "idiot", "stupid user", "kafi
 export function classifyIntent(message: string): string {
   const m = message.toLowerCase();
   if (/^(as-?salaam|salaam|salam|assalam|peace be upon)/.test(m)) return "greeting";
-  if (/\b(who are you|what are you|about yourself|your name)\b/.test(m)) return "identity";
+  if (/(what do you remember|what have you remembered|recall about me|remember about me|my facts|what you know about me)/.test(m)) return "memory";
+  if (/\b(who are you|what are you|about yourself|your name|what can you do)\b/.test(m)) return "identity";
   if (/\b(thank|jazak|shukran|barakallahu)\b/.test(m)) return "thanks";
   if (/\b(fatwa|ruling|is it haram|is it halal|is it permissible|can i)\b/.test(m)) return "fiqh-question";
   if (/\b(pray|salah|salat|dua|fast|ramadan|zakah|zakat|hajj|umrah|quran|hadith|sunnah|tawheed|shirk|aqeedah|recite|surah|ayah|verse)\b/.test(m)) return "knowledge";

@@ -208,6 +208,27 @@ describe("BirrLLMAlpha1 conversation pipeline", () => {
     }
   });
 
+  test("identity question answers with cited self-description", async () => {
+    const r = await engine.ask("who are you?");
+    expect(r.intent).toBe("identity");
+    expect(r.text).toContain("BirrLLM Alpha1");
+    expect(r.citations.length).toBeGreaterThan(0);
+  });
+
+  test("memory intent reports stored facts", async () => {
+    await engine.ask("remember that I drink water after Fajr");
+    const r = await engine.ask("what do you remember about me?");
+    expect(r.intent).toBe("memory");
+    expect(r.text).toContain("water after Fajr");
+  });
+
+  test("memory intent honestly reports empty memory", async () => {
+    const fresh = new BirrLLMAlpha1();
+    const r = await fresh.ask("what do you remember about me?");
+    expect(r.intent).toBe("memory");
+    expect(r.text.length).toBeGreaterThan(0);
+  });
+
   test("streaming yields chunks and final response", async () => {
     const stream = engine.askStream("What is ayat al kursi?");
     let chunks = 0;

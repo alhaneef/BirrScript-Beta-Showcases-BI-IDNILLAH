@@ -104,6 +104,11 @@ export class Memory {
     return out;
   }
 
+  /** Most recently learned facts, newest first (used by the memory intent). */
+  allFacts(limit = 10): MemoryFact[] {
+    return [...this.facts.values()].slice(-limit).reverse();
+  }
+
   /** Compact context for the composer: last turns + relevant facts. */
   contextWindow(): MemoryTurn[] {
     return this.recent.slice(-6);
