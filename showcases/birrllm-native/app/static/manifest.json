@@ -1,0 +1,12 @@
+{
+  "name": "BirrLLM Alpha1 — Offline",
+  "short_name": "BirrLLM",
+  "description": "Fully offline knowledge-grounded Islamic AI assistant built in BirrScript",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f6f1",
+  "theme_color": "#0e7a5f",
+  "icons": [
+    { "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

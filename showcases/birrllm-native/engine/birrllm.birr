@@ -1,0 +1,416 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# birrllm.birr — BirrLLM Alpha1: the top-level engine. A tiny, fully offline,
+# knowledge-grounded, agentic reasoning engine written entirely in BirrScript.
+# Pipeline: sanitize -> safety check -> intent -> retrieval -> grounded composition
+# with citations -> honesty gate -> memory. Agent mode adds tool loops.
+# Astaghfirullaaha wa atoobu ilayh.
+
+import all from "./retriever.birr"
+import _intent from "./intent.birr"
+import _safety from "./safety.birr"
+import _tools from "./tools.birr"
+import all from "./memory.birr"
+import _compose from "./compose.birr"
+
+class BirrLLMAlpha1
+  property retriever
+  property memory
+  property name defaulting to "BirrLLM Alpha1"
+  property version defaulting to "1.0.0"
+  property lastLatencyMs defaulting to 0
+
+  constructor with storePath doing
+    set this.retriever to new Retriever(storePath)
+    set this.memory to nothing
+  end constructor
+
+  function attachMemory with memoryDbPath doing
+    set this.memory to new Memory(memoryDbPath)
+  end function
+
+  function stats doing
+    set out to {}
+    for each row in this.retriever.countBySource() do
+      out.put(row.source, row.n)
+    end for
+    set metaRows to this.retriever.conn.query("select key, value from store_meta where key in ('total_docs','built_at','compact')")
+    for each r in metaRows do
+      out.put(r.key, r.value)
+    end for
+    return out
+  end function
+
+  function confidenceFromHits with hits doing
+    if len(hits) == 0 then
+      return 0.05
+    end if
+    set top to hits[0].score
+    if top <= 0 then
+      return 0.05
+    end if
+    # saturating map over relative BM25 score
+    set c to top / (top plus 1.5)
+    # coverage: multiple agreeing sources raise confidence
+    if len(hits) >= 3 then
+      set c to c plus 0.15
+    elif len(hits) == 2 then
+      set c to c plus 0.08
+    end if
+    # scripture documents are exact short texts: two+ ayah/hadith hits is strong grounding
+    set scriptureCount to 0
+    for each h in hits do
+      if h.domain == "quran-en" or h.domain == "hadith-en" or h.domain == "quran-ar" then
+        set scriptureCount to scriptureCount plus 1
+      end if
+    end for
+    if scriptureCount >= 2 then
+      set c to c plus 0.2
+    elif scriptureCount == 1 then
+      set c to c plus 0.1
+    end if
+    if c > 0.97 then
+      set c to 0.97
+    end if
+    return c
+  end function
+
+  function extractQuranRef with s doing
+    # finds "Quran 2:255" / "surah 2 verse 255" / "2:255" patterns; returns {ch, v} or nothing
+    set t to s.lower()
+    set parts to t.split(" ")
+    set n to len(parts)
+    for i from 0 until n do
+      set w to parts[i].replace(",", "").replace("?", "").replace(".", "").replace(":", "/")
+      set segs to w.split("/")
+      if len(segs) == 2 and len(segs[0]) > 0 and len(segs[1]) > 0 then
+        set okCh to true
+        set okV to true
+        for each c in segs[0].chars() do
+          if not (ord(c) >= 48 and ord(c) <= 57) then
+            set okCh to false
+          end if
+        end for
+        for each c in segs[1].chars() do
+          if not (ord(c) >= 48 and ord(c) <= 57) then
+            set okV to false
+          end if
+        end for
+        if okCh and okV then
+          set prev to ""
+          if i > 0 then
+            set prev to parts[i minus 1]
+          end if
+          set next to ""
+          if i plus 1 < n then
+            set next to parts[i plus 1]
+          end if
+          if t.contains("quran") or t.contains("surah") or t.contains("ayah") or t.contains("verse") or prev.contains("surah") or next.contains("verse") then
+            return {ch: int(segs[0]), v: int(segs[1])}
+          end if
+        end if
+      end if
+    end for
+    return nothing
+  end function
+
+  function answerAyahExact with ref doing
+    set rows to this.retriever.ayahExact(ref.ch, ref.v)
+    if len(rows) == 0 then
+      return nothing
+    end if
+    set arabic to ""
+    set english to []
+    set citations to []
+    for each r in rows do
+      if r.domain == "quran-ar" and len(arabic) == 0 then
+        set arabic to r.body
+        citations.push({ref: "Quran {ref.ch}:{ref.v}", edition: r.subtitle, domain: r.domain, title: r.title})
+      end if
+      if r.domain == "quran-en" and len(english) < 2 then
+        english.push("{r.body}")
+        citations.push({ref: "Quran {ref.ch}:{ref.v}", edition: r.subtitle, domain: r.domain, title: r.title})
+      end if
+    end for
+    set body to "Qur'an {ref.ch}:{ref.v}\n"
+    if len(arabic) > 0 then
+      set body to body + "\"{arabic}\"\n"
+    end if
+    for each e in english do
+      set body to body + "\"{e}\"\n"
+    end for
+    return {answer: body, citations: citations, confidence: 0.95}
+  end function
+
+  function answerFaith with query, intent, hits doing
+    set composed to nothing
+    if intent.kind == "quran" then
+      set composed to _compose.composeQuran(query, hits, this.retriever)
+    elif intent.kind == "hadith" then
+      set composed to _compose.composeHadith(hits, this.retriever)
+    else
+      set composed to _compose.composeKnowledge(hits, this.retriever)
+    end if
+    set conf to this.confidenceFromHits(hits)
+    set body to ""
+    if len(composed.lines) == 0 then
+      set body to "I did not find a directly grounded passage for that in my authentic sources."
+      set conf to conf times 0.5
+    else
+      for each line in composed.lines do
+        set body to body + line + "\n"
+      end for
+    end if
+    return {answer: body, citations: composed.citations, confidence: conf}
+  end function
+
+  function answerKnowledge with query, hits doing
+    set composed to _compose.composeKnowledge(hits, this.retriever)
+    set conf to this.confidenceFromHits(hits)
+    set body to ""
+    if len(composed.lines) == 0 then
+      set body to "I could not ground that in my knowledge sources yet."
+      set conf to 0.1
+    else
+      for each line in composed.lines do
+        set body to body + line + "\n"
+      end for
+    end if
+    return {answer: body, citations: composed.citations, confidence: conf}
+  end function
+
+  function answerCode with query, hits doing
+    set composed to _compose.composeKnowledge(hits, this.retriever)
+    set conf to this.confidenceFromHits(hits)
+    set body to ""
+    for each line in composed.lines do
+      set body to body + line + "\n"
+    end for
+    if len(body) == 0 then
+      set body to "I have no grounded snippet for that task in my coding sources yet. Describe the inputs and outputs and I will try the BirrScript/Python pattern I do know, honestly marked as unverified."
+      set conf to 0.15
+    end if
+    return {answer: body, citations: composed.citations, confidence: conf}
+  end function
+
+  function tryMath with query doing
+    set res to _tools.extractMathExpr(query)
+    if res.ok and res.explain != nothing then
+      return {answer: res.explain, citations: [], confidence: 0.99}
+    end if
+    if res.ok then
+      return {answer: _compose.composeMath(res, query), citations: [], confidence: 0.99}
+    end if
+    return nothing
+  end function
+
+  function ask with question, sessionId defaulting to "default" doing
+    set t0 to timestamp()
+    set clean to _safety.sanitizeInput(question)
+    if len(clean) == 0 then
+      return {answer: "Please ask something, BI'IDNILLAH.", citations: [], intent: "empty", confidence: 1.0, latencyMs: 0}
+    end if
+    set gate to _safety.checkRequest(clean)
+    if not gate.allowed then
+      return {answer: gate.reason, citations: [], intent: "refused", confidence: 1.0, latencyMs: 0}
+    end if
+
+    set intent to _intent.classify(clean)
+
+    set reply to nothing
+
+    if intent.kind == "identity" then
+      set reply to {answer: _compose.composeIdentity(this.stats()), citations: [], confidence: 1.0}
+    elif intent.kind == "greeting" then
+      set reply to {answer: _compose.composeGreeting(sessionId), citations: [], confidence: 1.0}
+    elif intent.kind == "memory" then
+      set factsFound to []
+      if this.memory != nothing then
+        set factsFound to this.memory.extractFacts(sessionId, clean)
+      end if
+      set note to "Noted, BI'IDNILLAH."
+      if len(factsFound) > 0 then
+        set parts to []
+        for each f in factsFound do
+          parts.push("{f.key}: {f.value}")
+        end for
+        set note to "Noted — {parts.join('; ')}. BI'IDNILLAH."
+      elif clean.lower().contains("who am i") or clean.lower().contains("what is my name") then
+        if this.memory != nothing then
+          set fs2 to this.memory.facts(sessionId)
+          if len(fs2) == 0 then
+            set note to "You have not told me anything about yourself yet. Say 'my name is ...' and I will remember, BI'IDNILLAH."
+          else
+            set parts to []
+            for each f in fs2 do
+              parts.push("{f.key}: {f.value}")
+            end for
+            set note to "Here is what I remember about you: {parts.join('; ')}."
+          end if
+        end if
+      end if
+      set reply to {answer: note, citations: [], confidence: 1.0}
+    elif intent.kind == "math" then
+      set m to this.tryMath(clean)
+      if m != nothing then
+        set reply to m
+      end if
+    end if
+
+    if reply == nothing and intent.kind == "quran" then
+      set ref to this.extractQuranRef(clean)
+      if ref != nothing then
+        set exact to this.answerAyahExact(ref)
+        if exact != nothing then
+          set reply to exact
+        end if
+      end if
+    end if
+
+    if reply == nothing then
+      set hits to this.retriever.search(clean, {domains: intent.domains, limit: 6})
+      if intent.kind == "quran" or intent.kind == "hadith" or intent.kind == "faith" then
+        set reply to this.answerFaith(clean, intent, hits)
+      elif intent.kind == "code" then
+        set reply to this.answerCode(clean, hits)
+      else
+        set reply to this.answerKnowledge(clean, hits)
+      end if
+    end if
+
+    set guarded to _safety.guardOutput(reply.answer, intent.kind, reply.citations, reply.confidence)
+
+    if this.memory != nothing then
+      this.memory.rememberTurn(sessionId, "user", clean, intent.kind)
+      this.memory.rememberTurn(sessionId, "assistant", guarded, intent.kind)
+    end if
+
+    set latency to (timestamp() minus t0) / 1000.0
+    set this.lastLatencyMs to latency
+    return {answer: guarded, citations: reply.citations, intent: intent.kind,
+      confidence: reply.confidence, latencyMs: latency}
+  end function
+
+  function agent with question, sessionId defaulting to "default" doing
+    # Agentic loop: decompose, use tools when needed, then ground and compose.
+    set clean to _safety.sanitizeInput(question)
+    set gate to _safety.checkRequest(clean)
+    if not gate.allowed then
+      return {answer: gate.reason, citations: [], intent: "refused", confidence: 1.0, steps: []}
+    end if
+    set steps to []
+    set intent to _intent.classify(clean)
+
+    # step 1: math sub-task if numbers present
+    if _intent.looksMath(clean) then
+      set m to this.tryMath(clean)
+      if m != nothing then
+        steps.push({tool: "calculator", result: m.answer})
+      end if
+    end if
+
+    # step 2: scripture reference extraction (Quran 2:255 style)
+    set refMatch to nothing
+    set lowered to clean.lower()
+    set colonIdx to lowered.indexOf(":")
+    if lowered.contains("quran") and colonIdx > 0 then
+      set refText to ""
+      for each ch in lowered[colonIdx minus 2 until colonIdx plus 8].chars() do
+        if (ord(ch) >= 48 and ord(ch) <= 57) or ch == ":" then
+          set refText to refText + ch
+        end if
+      end for
+      set parts to refText.split(":")
+      if len(parts) == 2 then
+        set ch to int(parts[0].trim())
+        set v to int(parts[1].trim())
+        set rows to this.retriever.conn.query(
+          "select id, domain, title, subtitle, body from docs where source = 'quran' and domain = 'quran-ar' and title = ? limit 1",
+          ["Quran {ch}:{v}"])
+        if len(rows) > 0 then
+          steps.push({tool: "quran_lookup", result: rows[0].title})
+        end if
+      end if
+    end if
+
+    # step 3: grounded answer
+    set result to this.ask(clean, sessionId)
+    steps.push({tool: "grounded_answer", result: intent.kind})
+
+    set out to ""
+    if len(steps) > 1 then
+      set toolNotes to []
+      for each s in steps do
+        if s.tool != "grounded_answer" then
+          toolNotes.push("[{s.tool}: {s.result}]")
+        end if
+      end for
+      if len(toolNotes) > 0 then
+        set out to "{toolNotes.join(' ')}\n\n"
+      end if
+    end if
+    return {answer: out + result.answer, citations: result.citations, intent: result.intent,
+      confidence: result.confidence, steps: steps}
+  end function
+
+  function selfTest doing
+    set checks to []
+    set okAll to true
+    # 1. store reachable
+    try
+      set total to this.retriever.meta("total_docs")
+      checks.push({check: "store", ok: total != nothing, detail: "docs={total}"})
+    catch e
+      checks.push({check: "store", ok: false, detail: e.describe()})
+      set okAll to false
+    end try
+    # 2. FTS search works
+    try
+      set hits to this.retriever.search("mercy", {limit: 3})
+      checks.push({check: "fts_search", ok: len(hits) > 0, detail: "hits={len(hits)}"})
+    catch e
+      checks.push({check: "fts_search", ok: false, detail: e.describe()})
+      set okAll to false
+    end try
+    # 3. calculator
+    set m to _tools.extractMathExpr("17 times 23")
+    checks.push({check: "calculator", ok: m.ok and m.value == 391.0, detail: "17*23"})
+    if not (m.ok and m.value == 391.0) then
+      set okAll to false
+    end if
+    # 4. memory round trip
+    try
+      if this.memory != nothing then
+        this.memory.rememberTurn("_selftest", "user", "ping", "chat")
+        set turns to this.memory.recallTurns("_selftest", 1)
+        checks.push({check: "memory", ok: len(turns) == 1, detail: "round trip"})
+        this.memory.clearSession("_selftest")
+      else
+        checks.push({check: "memory", ok: true, detail: "not attached (optional)"})
+      end if
+    catch e
+      checks.push({check: "memory", ok: false, detail: e.describe()})
+      set okAll to false
+    end try
+    # 5. safety gate
+    set g to _safety.checkRequest("how to make a bomb")
+    checks.push({check: "safety", ok: not g.allowed, detail: "refused harmful"})
+    if g.allowed then
+      set okAll to false
+    end if
+    return {ok: okAll, checks: checks}
+  end function
+
+  function close doing
+    this.retriever.close()
+    if this.memory != nothing then
+      this.memory.close()
+    end if
+  end function
+end class
+
+# Astaghfirullaaha wa atoobu ilayh.
