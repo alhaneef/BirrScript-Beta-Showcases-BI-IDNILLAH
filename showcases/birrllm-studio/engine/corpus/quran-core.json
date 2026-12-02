@@ -1,0 +1,177 @@
+{
+  "pack": "quran-core",
+  "description": "BismiLLAH. Core Qur'an pack: authentic ayat with Arabic text and English rendering, cited by surah and ayah number. Extendable via additional corpus packs.",
+  "entries": [
+    {
+      "id": "quran:1:1-7",
+      "topics": ["fatihah", "opening", "prayer", "praise", "guidance", "mercy"],
+      "arabic": "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۝ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ ۝ الرَّحْمَٰنِ الرَّحِيمِ ۝ مَالِكِ يَوْمِ الدِّينِ ۝ إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ ۝ اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ ۝ صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ",
+      "text": "Surah Al-Fatihah (The Opening): In the name of Allah, the Entirely Merciful, the Especially Merciful. All praise is due to Allah, Lord of the worlds. The Entirely Merciful, the Especially Merciful, Master of the Day of Judgment. It is You we worship and You we ask for help. Guide us to the straight path. The path of those upon whom You have bestowed favor, not of those who have earned Your anger nor of those who are astray.",
+      "source": "Qur'an 1:1-7"
+    },
+    {
+      "id": "quran:2:255",
+      "topics": ["kursi", "throne", "greatness", "protection", "tawheed", "allah", "sleep"],
+      "arabic": "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَنْ ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ",
+      "text": "Ayat al-Kursi (The Throne Verse): Allah - there is no deity except Him, the Ever-Living, the Sustainer of existence. Neither drowsiness overtakes Him nor sleep. To Him belongs whatever is in the heavens and whatever is on the earth. Who is it that can intercede with Him except by His permission? He knows what is before them and what will be after them, and they encompass not a thing of His knowledge except for what He wills. His Kursi extends over the heavens and the earth, and their preservation tires Him not. And He is the Most High, the Most Great.",
+      "source": "Qur'an 2:255"
+    },
+    {
+      "id": "quran:112:1-4",
+      "topics": ["ikhlas", "sincerity", "tawheed", "oneness", "allah"],
+      "arabic": "قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ",
+      "text": "Surah Al-Ikhlas (The Sincerity): Say: He is Allah, the One. Allah, the Eternal Refuge. He neither begets nor is born, and there is none comparable to Him.",
+      "source": "Qur'an 112:1-4"
+    },
+    {
+      "id": "quran:2:286",
+      "topics": ["burden", "capacity", "ease", "difficulty", "forgiveness"],
+      "text": "Allah does not charge a soul except with what it can bear. For it is what it has earned, and against it what it has committed. Our Lord, do not take us to task if we forget or err; our Lord, do not lay upon us a burden like that which You laid upon those before us; and do not burden us with what we cannot bear. And pardon us, forgive us, and have mercy upon us.",
+      "source": "Qur'an 2:286"
+    },
+    {
+      "id": "quran:2:152",
+      "topics": ["dhikr", "remembrance", "gratitude", "thankfulness", "patience", "shukr"],
+      "text": "So remember Me; I will remember you. And be grateful to Me and do not deny Me. O you who have believed, seek help through patience and prayer. Indeed, Allah is with the patient.",
+      "source": "Qur'an 2:152-153"
+    },
+    {
+      "id": "quran:13:28",
+      "topics": ["hearts", "peace", "anxiety", "worry", "dhikr", "remembrance", "rest"],
+      "text": "Those who have believed and whose hearts are assured by the remembrance of Allah. Unquestionably, by the remembrance of Allah hearts are assured. Those who have believed and done righteous deeds - a blessed state and a good return are theirs.",
+      "source": "Qur'an 13:28-29"
+    },
+    {
+      "id": "quran:94:5-6",
+      "topics": ["hardship", "ease", "difficulty", "patience", "sabr", "hope"],
+      "text": "For indeed, with hardship comes ease. Indeed, with hardship comes ease. So when you have finished your duties, then stand up for worship, and direct your desire toward your Lord.",
+      "source": "Qur'an 94:5-8"
+    },
+    {
+      "id": "quran:65:2-3",
+      "topics": ["taqwa", "provision", "rizq", "provision", "fear of allah", "sustenance", "worry"],
+      "text": "Whoever fears Allah, He will make for him a way out and provide for him from where he does not expect. And whoever relies upon Allah, then He is sufficient for him. Indeed, Allah will accomplish His purpose. Allah has already set for everything a decreed extent.",
+      "source": "Qur'an 65:2-3"
+    },
+    {
+      "id": "quran:14:7",
+      "topics": ["gratitude", "grateful", "thankful", "shukr", "more provision"],
+      "text": "Your Lord has proclaimed: If you are grateful, I will surely increase you in favor; but if you deny, indeed, My punishment is severe.",
+      "source": "Qur'an 14:7"
+    },
+    {
+      "id": "quran:39:53",
+      "topics": ["forgiveness", "repentance", "tawbah", "sins", "hope", "despair"],
+      "text": "Say: O My servants who have transgressed against themselves, do not despair of the mercy of Allah. Indeed, Allah forgives all sins. Indeed, it is He who is the Forgiving, the Merciful. And return to your Lord and submit to Him before the punishment comes upon you; then you will not be helped.",
+      "source": "Qur'an 39:53-54"
+    },
+    {
+      "id": "quran:49:13",
+      "topics": ["brotherhood", "human equality", "tribes", "nations", "taqwa", "honor"],
+      "text": "O mankind, indeed We have created you from male and female and made you peoples and tribes that you may know one another. Indeed, the most noble of you in the sight of Allah is the most righteous of you. Indeed, Allah is Knowing and Acquainted.",
+      "source": "Qur'an 49:13"
+    },
+    {
+      "id": "quran:17:23-24",
+      "topics": ["parents", "kindness", "dutifulness", "birr", "family", "respect"],
+      "text": "Your Lord has decreed that you worship none but Him, and that you be kind to parents. Whether one or both of them reach old age with you, do not say to them a word of contempt, nor repel them, but speak to them a noble word. And lower to them the wing of humility out of mercy and say: My Lord, have mercy upon them as they brought me up when I was small.",
+      "source": "Qur'an 17:23-24"
+    },
+    {
+      "id": "quran:4:59",
+      "topics": ["obedience", "authority", "ulul amr", "unity", "disagreement", "scholars"],
+      "text": "O you who have believed, obey Allah and obey the Messenger and those in authority among you. If you disagree over anything, refer it to Allah and the Messenger, if you believe in Allah and the Last Day. That is best and most excellent in outcome.",
+      "source": "Qur'an 4:59"
+    },
+    {
+      "id": "quran:16:125",
+      "topics": ["dawah", "invitation", "wisdom", "gentleness", "good manners", "debate"],
+      "text": "Invite to the way of your Lord with wisdom and good instruction, and argue with them in a way that is best. Indeed, your Lord is most knowing of who has strayed from His way, and He is most knowing of who is guided.",
+      "source": "Qur'an 16:125"
+    },
+    {
+      "id": "quran:103:1-3",
+      "topics": ["time", "asr", "patience", "truth", "success", "loss"],
+      "text": "Surah Al-Asr: By time. Indeed, mankind is in loss, except for those who believe and do righteous deeds and advise each other to truth and advise each other to patience.",
+      "source": "Qur'an 103:1-3"
+    },
+    {
+      "id": "quran:55:1-4",
+      "topics": ["mercy", "ar-rahman", "teaching", "quran", "knowledge", "speech"],
+      "text": "The Most Merciful. Taught the Qur'an. Created man. And taught him eloquence.",
+      "source": "Qur'an 55:1-4"
+    },
+    {
+      "id": "quran:33:56",
+      "topics": ["salawat", "blessings", "prophet", "durood", "honor prophet"],
+      "text": "Indeed, Allah confers blessings upon the Prophet, and His angels ask Him to do so. O you who have believed, ask Allah to confer blessings upon him and ask Him to grant him peace.",
+      "source": "Qur'an 33:56"
+    },
+    {
+      "id": "quran:18:46",
+      "topics": ["wealth", "children", "dunya", "deeds", "righteous deeds", "priority"],
+      "text": "Wealth and children are the adornment of the present life. But the enduring good deeds are better with your Lord in reward and better in hope.",
+      "source": "Qur'an 18:46"
+    },
+    {
+      "id": "quran:8:2",
+      "topics": ["believers", "faith", "hearts tremble", "ayah", "verses", "iman"],
+      "text": "The believers are only those who, when Allah is mentioned, their hearts become fearful, and when His verses are recited to them, it increases them in faith; and upon their Lord they rely.",
+      "source": "Qur'an 8:2"
+    },
+    {
+      "id": "quran:41:33",
+      "topics": ["good speech", "invitation to allah", "righteous deed", "best words"],
+      "text": "And who is better in speech than one who invites to Allah and does righteousness and says: Indeed, I am of the Muslims.",
+      "source": "Qur'an 41:33"
+    },
+    {
+      "id": "quran:5:3",
+      "topics": ["religion completed", "perfection of islam", "favor", "final religion"],
+      "text": "This day I have perfected for you your religion and completed My favor upon you and have approved for you Islam as religion.",
+      "source": "Qur'an 5:3"
+    },
+    {
+      "id": "quran:29:69",
+      "topics": ["striving", "jihad al nafs", "effort", "guidance", "paths"],
+      "text": "And those who strive for Us - We will surely guide them to Our ways. And indeed, Allah is with the doers of good.",
+      "source": "Qur'an 29:69"
+    },
+    {
+      "id": "quran:20:114",
+      "topics": ["knowledge", "increase", "learning", "dua for knowledge"],
+      "text": "And say: My Lord, increase me in knowledge.",
+      "source": "Qur'an 20:114"
+    },
+    {
+      "id": "quran:3:159",
+      "topics": ["gentleness", "mercy", "leadership", "consultation", "decision", "tawakkul"],
+      "text": "So by mercy from Allah you were lenient with them, and had you been harsh and hard-hearted, they would have dispersed from around you. So pardon them and ask forgiveness for them and consult them in the matter. Then when you have decided, then rely upon Allah. Indeed, Allah loves those who rely upon Him.",
+      "source": "Qur'an 3:159"
+    },
+    {
+      "id": "quran:2:186",
+      "topics": ["dua", "supplication", "nearness", "answered", "ramadan", "fasting"],
+      "text": "And when My servants ask you concerning Me - indeed I am near. I respond to the invocation of the supplicant when he calls upon Me. So let them respond to Me and believe in Me that they may be guided.",
+      "source": "Qur'an 2:186"
+    },
+    {
+      "id": "quran:59:23",
+      "topics": ["names of allah", "asma ul husna", "attributes", "perfection"],
+      "text": "He is Allah, other than whom there is no deity, the Sovereign, the Pure, the Perfection, the Bestower of Faith, the Overseer, the Exalted in Might, the Compeller, the Superior. Exalted is Allah above whatever they associate with Him. He is Allah, the Creator, the Inventor, the Fashioner; to Him belong the best names. Whatever is in the heavens and the earth exalts Him. And He is the Exalted in Might, the Wise.",
+      "source": "Qur'an 59:23-24"
+    },
+    {
+      "id": "quran:6:162",
+      "topics": ["prayer", "salah", "sacrifice", "life", "death", "devotion", "lord of all"],
+      "text": "Say: Indeed, my prayer, my rites of sacrifice, my living and my dying are for Allah, Lord of the worlds. No partner has He. And this I have been commanded, and I am the first of the Muslims.",
+      "source": "Qur'an 6:162-163"
+    },
+    {
+      "id": "quran:4:103",
+      "topics": ["salah", "prayer times", "remembering allah", "standing sitting lying"],
+      "text": "Indeed, prayer has been decreed upon the believers a decree of specified times. And when you are in safety, then pray; and remember Allah when standing, sitting, and lying on your sides. But when you are secure, perform the established prayer. Indeed, prayer has been decreed upon the believers a decree of specified times.",
+      "source": "Qur'an 4:103"
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "pack": "aqeedah-core",
+  "description": "BismiLLAH. Core Ahlu Sunnah wal Jama'ah aqeedah pack: Tawheed, articles of faith, pillars of Islam, and core creed points aligned with the Qur'an, the Sunnah, and the understanding of the Sahabah.",
+  "entries": [
+    {
+      "id": "aqeedah:tawheed-definition",
+      "topics": ["tawheed", "oneness", "definition", "monotheism", "categories"],
+      "text": "Tawheed is to single out Allah alone with all worship, and to affirm His Lordship, His names and attributes, and His right to worship. The scholars of Ahlu Sunnah wal Jama'ah divide it into three connected categories: Tawheed ar-Rububiyyah (affirming Allah as the sole Creator, Owner, and Sustainer), Tawheed al-Uluhiyyah (singling Allah out with all worship - salah, dua, trust, sacrifice, vows), and Tawheed al-Asma was-Sifat (affirming the names and attributes of Allah as He described them, without distortion, denial, resemblance, or questioning how).",
+      "source": "Core creed of Ahlu Sunnah - based on Qur'an 7:180, 112:1-4, and the understanding of the Salaf"
+    },
+    {
+      "id": "aqeedah:shirk-definition",
+      "topics": ["shirk", "associating partners", "greatest sin", "polytheism"],
+      "text": "Shirk is to direct any act of worship, or any attribute of rububiyyah (Lordship), to other than Allah. Allah says: Indeed, Allah does not forgive association with Him, but He forgives what is less than that for whom He wills (Qur'an 4:48). Major shirk takes a person out of Islam; minor shirk (like showing off or swearing by other than Allah) diminishes tawheed and must be avoided. The opposite of shirk is pure ikhlas: worshipping Allah alone, sincerely.",
+      "source": "Qur'an 4:48 and the creed of Ahlu Sunnah"
+    },
+    {
+      "id": "aqeedah:pillars-of-islam",
+      "topics": ["pillars of islam", "five pillars", "shahadah", "salah", "zakah", "sawm", "hajj", "practices"],
+      "text": "The pillars of Islam are five, as the Prophet (peace be upon him) said in the authentic hadith of Ibn Umar: Islam is built upon five: the testimony that none has the right to be worshipped but Allah and that Muhammad is His slave and Messenger, establishing the prayer (salah), giving the zakah, fasting Ramadan (sawm), and performing Hajj to the House for whoever can find a way.",
+      "source": "Sahih al-Bukhari 8, Sahih Muslim 16"
+    },
+    {
+      "id": "aqeedah:articles-of-faith",
+      "topics": ["iman", "six articles", "belief", "angels", "books", "messengers", "last day", "qadar"],
+      "text": "Iman (faith) includes belief in six matters established in the authentic hadith of Jibril: belief in Allah, His angels, His books, His messengers, the Last Day, and belief in qadar - the divine decree, its good and its bad.",
+      "source": "Sahih Muslim 8 - hadith of Jibril, narrated by Umar ibn al-Khattab"
+    },
+    {
+      "id": "aqeedah:beautiful-names",
+      "topics": ["names of allah", "asma ul husna", "99 names", "attributes"],
+      "text": "Allah has the most beautiful names and the highest attributes. He says: To Allah belong the most beautiful names, so call upon Him by them (Qur'an 7:180). Ahlu Sunnah affirm the names and attributes as Allah described them, upon their apparent meanings, in a manner befitting His perfection, without ta'til (denial), tashbih (resemblance to creation), tahreef (distortion), or takyeef (asking how). Examples include ar-Rahman (the Entirely Merciful), ar-Raheem (the Especially Merciful), al-Ghafur (the All-Forgiving), al-Wadud (the Most Loving), al-Hakim (the All-Wise).",
+      "source": "Qur'an 7:180, 20:8; the aqeedah of the Salaf"
+    },
+    {
+      "id": "aqeedah:sunnah-importance",
+      "topics": ["sunnah", "following the prophet", "obedience", "reviving sunnah"],
+      "text": "Allah says: Whatever the Messenger gives you, take it; and whatever he forbids you, abstain from it (Qur'an 59:7). Following the Sunnah of the Prophet Muhammad (peace be upon him) is an obligation after affirming tawheed. Loving the Prophet is proven by following his guidance, as the scholars say, not merely by claiming love while opposing his way.",
+      "source": "Qur'an 59:7, 3:31; the creed of Ahlu Sunnah"
+    },
+    {
+      "id": "aqeedah:sahabah-respect",
+      "topics": ["sahabah", "companions", "love companions", "ahlu bayt", "respect"],
+      "text": "Ahlu Sunnah wal Jama'ah love all the Companions of the Prophet (peace be upon him), refrain from speaking ill of any of them, and hold the greatest of them in order: Abu Bakr, then Umar, then Uthman, then Ali (may Allah be pleased with them all), then the rest of the ten promised Paradise, then the rest of the Sahabah. They love the Ahlu al-Bayt of the Prophet and follow his family in goodness without extremism toward any group.",
+      "source": "The creed of Ahlu Sunnah wal Jama'ah (Aqeedah al-Wasitiyyah and similar texts)"
+    },
+    {
+      "id": "aqeedah:scholars-follow",
+      "topics": ["scholars", "ulama", "asking people of knowledge", "taqlid", "guidance"],
+      "text": "Allah says: Ask the people of knowledge if you do not know (Qur'an 16:43). In matters of the religion, the Muslim returns to the Qur'an and the Sunnah according to the understanding of the righteous early generations, and asks trustworthy scholars when unclear. Disagreement is resolved by returning to the evidence, not by blind partisanship.",
+      "source": "Qur'an 16:43, 4:59; the methodology of Ahlu Sunnah"
+    },
+    {
+      "id": "aqeedah:qadr-comfort",
+      "topics": ["qadar", "decree", "destiny", "calamity", "patience", "trust"],
+      "text": "Nothing befalls a believer except by Allah's decree, and what missed him could not have hit him. The believer combines patience at the first shock with hope in Allah's wisdom: Allah says: No disaster strikes upon the earth or among yourselves except that it is in a register before We bring it into being - indeed that is easy for Allah - so that you not grieve over what has escaped you nor rejoice over what He has given you (Qur'an 57:22-23).",
+      "source": "Qur'an 57:22-23; Sahih Muslim 2664"
+    },
+    {
+      "id": "aqeedah:love-for-people",
+      "topics": ["goodness to people", "mercy", "character", "akhlaq", "gentleness"],
+      "text": "The Prophet (peace be upon him) said: Allah is gentle and loves gentleness in all matters. The religion calls to perfect character: truthfulness, keeping trust, mercy to the young and the old, honesty in dealings, and forbidding injustice. Allah says: Indeed, Allah commands justice, excellence, and giving to relatives, and forbids immorality, wrong, and aggression (Qur'an 16:90).",
+      "source": "Sahih al-Bukhari 6940; Qur'an 16:90"
+    },
+    {
+      "id": "aqeedah:worship-purpose",
+      "topics": ["purpose of life", "creation purpose", "worship", "test"],
+      "text": "Allah created jinn and mankind to worship Him alone: I did not create jinn and mankind except to worship Me (Qur'an 51:56). This life is a test: He who created death and life to test which of you is best in deed (Qur'an 67:2). Success is by tawheed, sincerity, following the Sunnah, and righteous deeds.",
+      "source": "Qur'an 51:56, 67:2"
+    },
+    {
+      "id": "aqeedah:repentance-door",
+      "topics": ["repentance", "tawbah", "conditions", "returning", "forgiveness"],
+      "text": "Repentance (tawbah) is open until the soul reaches the throat or the sun rises from the west. Its conditions per Ahlu Sunnah: desisting from the sin, remorse, resolve not to return, and restoring the rights of any wronged person. Allah rejoices at the repentance of His servant more than a man who found his camel after losing it in a barren desert (Sahih Muslim 2747).",
+      "source": "Sahih Muslim 2747; the fiqh of tawbah in Ahlu Sunnah works"
+    }
+  ]
+}
