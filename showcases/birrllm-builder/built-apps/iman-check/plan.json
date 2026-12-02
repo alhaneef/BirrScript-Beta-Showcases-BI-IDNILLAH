@@ -1,0 +1,16 @@
+{
+  "appName": "iman-check",
+  "language": "web-static",
+  "features": [
+    "quiz"
+  ],
+  "tagline": "Interactive quiz with scoring - offline and private.",
+  "rationale": [
+    "Language target: web-static (detected from the prompt).",
+    "Features planned: quiz - each is implemented as complete, runnable code.",
+    "Design follows the builder's core knowledge of offline-first, privacy-respecting apps.",
+    "Storage is local-only (localStorage / device files): nothing leaves the device, in line with amanah and privacy."
+  ],
+  "prompt": "Build a quiz app called iman-check with islamic knowledge questions",
+  "grounding": []
+}
