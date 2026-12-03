@@ -111,3 +111,11 @@ body {
   .msg .bubble { max-width: 94%; font-size: 14.5px; }
   .composer { padding: 8px 10px 12px; }
 }
+
+/* thinking mode — BismiLLAH */
+details.thinking { margin: 0 0 0.6rem 0; border: 1px solid #e7e5e4; border-radius: 8px; background: #fafaf9; padding: 0.4rem 0.6rem; }
+details.thinking summary { cursor: pointer; font-size: 0.78rem; font-weight: 600; color: #57534e; }
+.think-steps { margin-top: 0.4rem; font-size: 0.8rem; color: #57534e; }
+.think-step { padding: 0.15rem 0; border-bottom: 1px dashed #e7e5e4; }
+.think-step:last-child { border-bottom: none; }
+p.answer-text { margin: 0.3rem 0 0.6rem 0; white-space: pre-wrap; }

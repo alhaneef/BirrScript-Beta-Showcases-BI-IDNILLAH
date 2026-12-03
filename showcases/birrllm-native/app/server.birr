@@ -121,7 +121,13 @@ function handleChat with bodyText doing
   for each c in r.citations do
     cites.push({ref: c.ref, edition: c.edition, domain: c.domain})
   end for
-  return jsonResponse({ok: true, answer: r.answer, citations: cites,
+  set thinkSteps to []
+  if r.getOrDefault("thinking", nothing) != nothing then
+    for each t in r.thinking do
+      thinkSteps.push(t)
+    end for
+  end if
+  return jsonResponse({ok: true, answer: r.answer, citations: cites, thinking: thinkSteps,
     intent: r.intent, confidence: r.confidence, latencyMs: r.latencyMs, session: session})
 end function
 

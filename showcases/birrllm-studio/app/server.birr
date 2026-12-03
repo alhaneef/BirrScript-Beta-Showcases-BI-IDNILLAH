@@ -142,7 +142,13 @@ function handleBench with bodyText doing
     transparency.push({title: h.title, domain: h.domain, score: h.score, snippet: h.snippet, subtitle: h.subtitle})
   end for
   set r to engine.ask(q, "studio-bench")
-  return jsonResponse({ok: true, answer: r.answer, citations: r.citations,
+  set thinkSteps to []
+  if r.getOrDefault("thinking", nothing) != nothing then
+    for each t in r.thinking do
+      thinkSteps.push(t)
+    end for
+  end if
+  return jsonResponse({ok: true, answer: r.answer, citations: r.citations, thinking: thinkSteps,
     intent: r.intent, confidence: r.confidence, latencyMs: r.latencyMs, hits: transparency})
 end function
 
@@ -221,6 +227,7 @@ function handleChat with bodyText doing
     return jsonResponse({ok: false, error: "rate limit"}, 429)
   end if
   set r to engine.ask(parsed.message, session)
+  # thinking trace passed through when present
   set cites to []
   for each c in r.citations do
     cites.push({ref: c.ref, edition: c.edition, domain: c.domain})
