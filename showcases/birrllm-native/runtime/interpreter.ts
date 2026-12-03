@@ -715,30 +715,34 @@ export class Interpreter {
   // ---- try/catch/finally + use ----
   private async evalTry(stmt: A.TryStmt, env: Environment): Promise<BirrV | null> {
     let last: BirrV | null = null;
+    // JS finally guarantees the Birr `finally` body runs on every exit path:
+    // normal completion, handled error, unhandled error, and return/break/continue signals.
     try {
-      last = await this.evalBody(stmt.body, new Environment(env));
-    } catch (e) {
-      const errVal = this.toErrorValue(e);
-      if (errVal === null) throw e;
-      let handled = false;
-      for (const c of stmt.catches) {
-        if (c.errType === null || this.errorIsA(errVal, c.errType)) {
-          const cEnv = new Environment(env);
-          if (c.alias) cEnv.declare(c.alias, errVal);
-          last = await this.evalBody(c.body, cEnv);
-          handled = true;
-          break;
+      try {
+        // Python-style: the try body executes in the ENCLOSING scope; assignments persist
+        last = await this.evalBody(stmt.body, env);
+      } catch (e) {
+        // Control-flow signals (return/break/continue) are not errors: propagate them
+        // through try/catch/finally untouched (spec §6.4).
+        if (e instanceof ReturnSignalValue || e instanceof BreakSignalValue || e instanceof ContinueSignalValue) {
+          throw e;
         }
-      }
-      if (!handled) {
-        if (stmt.finallyBody) await this.evalBody(stmt.finallyBody, new Environment(env));
-        throw e;
+        const errVal = this.toErrorValue(e);
+        if (errVal === null) throw e;
+        let handled = false;
+        for (const c of stmt.catches) {
+          if (c.errType === null || this.errorIsA(errVal, c.errType)) {
+            // catch body also runs in the enclosing scope; the alias shadows locally
+            if (c.alias) env.declare(c.alias, errVal);
+            last = await this.evalBody(c.body, env);
+            handled = true;
+            break;
+          }
+        }
+        if (!handled) throw e;
       }
     } finally {
-      // finally handled below for value flow; JS finally runs before return here
-    }
-    if (stmt.finallyBody) {
-      await this.evalBody(stmt.finallyBody, new Environment(env));
+      if (stmt.finallyBody) await this.evalBody(stmt.finallyBody, new Environment(env));
     }
     return last;
   }
@@ -1438,23 +1442,28 @@ export class Interpreter {
       }
       case "TryStmt": {
         try {
-          yield* this.execGenBody(stmt.body, new Environment(env));
-        } catch (e) {
-          const errVal = this.toErrorValue(e);
-          if (errVal === null) throw e;
-          let handled = false;
-          for (const c of stmt.catches) {
-            if (c.errType === null || this.errorIsA(errVal, c.errType)) {
-              const cEnv = new Environment(env);
-              if (c.alias) cEnv.declare(c.alias, errVal);
-              yield* this.execGenBody(c.body, cEnv);
-              handled = true;
-              break;
+          try {
+            yield* this.execGenBody(stmt.body, env);
+          } catch (e) {
+            if (e instanceof ReturnSignalValue || e instanceof BreakSignalValue || e instanceof ContinueSignalValue) {
+              throw e;
             }
+            const errVal = this.toErrorValue(e);
+            if (errVal === null) throw e;
+            let handled = false;
+            for (const c of stmt.catches) {
+              if (c.errType === null || this.errorIsA(errVal, c.errType)) {
+                if (c.alias) env.declare(c.alias, errVal);
+                yield* this.execGenBody(c.body, env);
+                handled = true;
+                break;
+              }
+            }
+            if (!handled) throw e;
           }
-          if (!handled) throw e;
+        } finally {
+          if (stmt.finallyBody) yield* this.execGenBody(stmt.finallyBody, new Environment(env));
         }
-        if (stmt.finallyBody) yield* this.execGenBody(stmt.finallyBody, new Environment(env));
         return null;
       }
       case "ReturnStmt": {

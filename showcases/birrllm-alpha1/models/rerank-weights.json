@@ -1,0 +1,30 @@
+{
+  "w": [
+    -0.3874361214437583,
+    0.4222734587663967,
+    0.08547780713312236,
+    0.4633526463745484,
+    0.23684157570495676,
+    0.41580406097153755,
+    -0.12536391950610645,
+    -0.20376692597526627
+  ],
+  "b": 29.758000861053425,
+  "trained": true,
+  "featureNames": [
+    "best_combined_bm25",
+    "verbatim_support",
+    "option_coverage",
+    "cooccurring_docs",
+    "option_specificity",
+    "option_length",
+    "best_doc_domain_prior",
+    "option_echoes_question"
+  ],
+  "trainedAt": "1796297690514",
+  "trainMeta": "rerank-v1 cached; datasets=obqa,csqa,mmlu-aux,sciq; questions=10457",
+  "trainAcc": 0.23741424535916061,
+  "evalAcc": 0.25,
+  "evalOptionAcc": 0.3170028818443804,
+  "trainOptionAcc": 0.5116981132075472
+}

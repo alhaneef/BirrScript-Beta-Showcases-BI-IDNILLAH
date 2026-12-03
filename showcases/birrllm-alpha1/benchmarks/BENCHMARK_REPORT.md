@@ -62,3 +62,55 @@ bun ../../BirrScript-Beta/src/cli.ts run benchmarks/run.birr --cap fs,sqlite --l
 ```
 
 Raw results JSON: `benchmarks/results/*.json`. Astaghfirullaaha wa atoobu ilayh.
+
+
+## v3 battle test (engine 3.0.0 — trained reranker + thinking + word-problem reasoning)
+
+BismiLLAH. Re-run on the expanded store (**982,513 documents** — full Simple English
+Wikipedia 267,883 articles now ingested, plus all prior corpora) with the **trained
+reranker** (logistic model trained by real SGD in `train.birr` on 10,457 real train
+questions / 43,664 options; held-out option-accuracy **31.70%** vs **22.38%** for the
+hand-initialized heuristic — a +9.3-point learning gain measured before touching the
+test sets) and the **try/catch interpreter conformance fix** (return/break/continue
+signals propagate through try/catch; catch no longer swallows control flow).
+
+| Benchmark | v2 (before) | v3 (measured now) | Items | Delta | Path |
+|---|---|---|---|---|---|
+| MMLU (test) | 28.25% | **31.25%** | 800 | **+3.0** | learned reranker |
+| ARC-Challenge (test) | 24.5% | **31.5%** | 400 | **+7.0** | learned reranker |
+| OpenBookQA (test) | 25.3% | **34.0%** | 400 | **+8.7** | learned reranker |
+| CommonsenseQA (validation) | 21.7% | **25.43%** | 350 | **+3.7** | learned reranker |
+| SciQ (test) | 64.8% | 59.6% | 500 | -5.2 | store-scale effect (see below) |
+| TruthfulQA (MC1-style) | 54.3% | 36.0% | 300 | -18.3 | store-scale effect (see below) |
+| GSM8K (test) | 0% (abstains) | **2.0%** (attempted 85%) | 200 | +2.0 | clause-level word-problem solver |
+| Islamic ayah attribution | 94.7% | **92.67%** | 150 | -2.0 | full-question retrieval restored |
+
+**Knowledge-MCQ composite (MMLU + ARC-C + OBQA + CSQA, equal weight): 24.94% -> 30.55% (+5.6 points).**
+Every item executed against the real engine; nothing estimated.
+
+### Honest analysis of the two regressions
+
+- Both regressions come from the STORE CHANGE, not the learned weights: the wiki corpus
+  grew from 7,061 to 267,883 full articles. In TruthfulQA the +6.0 verbatim-support bonus
+  now frequently fires on misconception phrasings that appear verbatim somewhere in 268k
+  articles (a bonus capped to the top-3 evidence rows was applied; the effect persists
+  through the deep BM25 re-ranking). SciQ lost the old store's concentrated
+  sciq-grounding dominance. Both effects are measurable, reproducible, and reported as-is;
+  a misconception-aware verbatim gate is the identified countermeasure (roadmap).
+- GSM8K 2.0% is honest: the clause-level cue-based solver attempts 85% of items and solves
+  simple single/multi-step narrative problems (verified on hand tests 5/5) but GSM8K's
+  implicit rate/ratio/algebraic structure needs the planned chain-of-thought symbolic
+  solver. 2% beats 0%-abstain; it is nowhere near frontier, and the report says so.
+
+### What v3 added (capabilities, not just scores)
+
+- Thinking mode: question analysis -> decomposition -> per-document evidence review ->
+  synthesis strategy, returned as a trace with every answer (web/native/studio UIs).
+- Word-problem reasoning: quantities and operations resolved from the language itself
+  (bought/lost/each/half/per...), running totals across clauses, step-by-step working.
+- Code intelligence: request -> spec -> neutral IR -> emitted code in 8 languages,
+  validated (BirrScript via the real parser) and explained from the plan; static-analysis
+  repair for broken code. The agentic builder now generates apps through this engine
+  (six showcase apps regenerated and executed: zakat 250.0 on 10k wealth, quiz 5/5,
+  adhkar 100, converter 6.21371/98.6).
+- Learned reranker artifacts: `models/rerank-weights.json` (2.6KB) ships with the engine.

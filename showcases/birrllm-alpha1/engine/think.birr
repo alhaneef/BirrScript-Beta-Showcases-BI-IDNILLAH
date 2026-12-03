@@ -97,9 +97,11 @@ function decompose with question, analysis doing
       end if
     end for
     if len(sides) == 2 then
-      subs.push("what is {sides[0]}")
-      subs.push("what is {sides[1]}")
-      subs.push("difference between {sides[0]} and {sides[1]}")
+      set sideA to sides[0]
+      set sideB to sides[1]
+      subs.push("what is {sideA}")
+      subs.push("what is {sideB}")
+      subs.push("difference between {sideA} and {sideB}")
     else
       subs.push("what is {e}")
     end if

@@ -1,0 +1,105 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# train-from-cache.birr — trains the reranker purely from the feature cache (no store
+# access): loads cached (question, option) feature vectors, splits 90/10 by question,
+# runs gradient descent, saves models/rerank-weights.json.
+# Astaghfirullaaha wa atoobu ilayh.
+
+import _train from "../engine/train.birr"
+import _rerank from "../engine/rerank.birr"
+import _json from "std/json"
+import _fs from "std/fs"
+import _env from "std/env"
+
+set baseDir to _env.get("BIRR_BASE")
+if baseDir == nothing then
+  set baseDir to "/home/z/my-project/BirrScript-Beta-Showcases-BI-IDNILLAH/showcases/birrllm-alpha1"
+end if
+set cacheFile to baseDir + "/data/train/feature-cache.jsonl"
+set trainFile to baseDir + "/data/train/mcq-train.jsonl"
+set modelPath to baseDir + "/models/rerank-weights.json"
+
+print "FAST TRAINING FROM CACHE — BismiLLAH"
+set cache to {}
+set lines to _fs.readText(cacheFile).split("\n")
+set n to 0
+for each line in lines do
+  if len(line) < 5 then
+    continue
+  end if
+  try
+    set d to _json.parse(line)
+    cache.put(d.key, {x: d.x, y: d.y})
+    set n to n plus 1
+  catch e
+    continue
+  end try
+end for
+print "cache entries: {n}"
+
+set questions to []
+set qlines to _fs.readText(trainFile).split("\n")
+for each line in qlines do
+  if len(line) < 5 then
+    continue
+  end if
+  try
+    set d2 to _json.parse(line)
+    if d2.question != nothing and d2.options != nothing then
+      questions.push({dataset: d2.dataset, question: d2.question, options: d2.options, answerIndex: int(d2.answerIndex)})
+    end if
+  catch e2
+    continue
+  end try
+end for
+print "questions: {len(questions)}"
+
+set trainEx to []
+set evalEx to []
+set order to _train.shuffleOrder(len(questions), 777001)
+set evalCount to int(len(questions) / 10)
+set evalSet to {}
+set k to 0
+while k < evalCount do
+  set oidx to order[k]
+  evalSet.put("{oidx}", true)
+  set k to k plus 1
+end while
+set qIdx to 0
+for each qd in questions do
+  set isEval to evalSet.getOrDefault("{qIdx}", nothing) != nothing
+  set questionHead to qd.question[0 until 60]
+  set groupId to "{qd.dataset}|{questionHead}"
+  set j to 0
+  for each optText in qd.options do
+    set optHead to optText[0 until 40]
+    set key to "{groupId}|{optHead}|{j}"
+    set rec to cache.getOrDefault(key, nothing)
+    if rec != nothing then
+      if isEval then
+        evalEx.push({x: rec.x, y: rec.y, groupId: groupId})
+      else
+        trainEx.push({x: rec.x, y: rec.y, groupId: groupId})
+      end if
+    end if
+    set j to j plus 1
+  end for
+  set qIdx to qIdx plus 1
+end for
+print "split: train={len(trainEx)} eval={len(evalEx)}"
+
+set baseline to _rerank.defaultModel()
+set baselineAcc to _train.optionAccuracy(baseline, evalEx)
+print "baseline held-out option-accuracy: {baselineAcc times 100}%"
+
+set model to _train.trainLogistic(trainEx, {epochs: 14, lr: 0.35, l2: 0.0002, seed: 777001,
+  evalExamples: evalEx, meta: "rerank-v1 cached; datasets=obqa,csqa,mmlu-aux,sciq; questions={len(questions)}"})
+print "train option-accuracy: {model.trainOptionAcc times 100}%"
+print "held-out option-accuracy: {model.evalOptionAcc times 100}% (baseline {baselineAcc times 100}%)"
+_fs.writeText(modelPath, _json.stringify(model, true))
+print "model saved: {modelPath}"
+print "FAST TRAINING COMPLETE — AlhamduliLLAH"

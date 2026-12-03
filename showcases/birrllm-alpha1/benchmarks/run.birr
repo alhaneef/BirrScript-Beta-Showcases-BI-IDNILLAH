@@ -298,7 +298,23 @@ function runGsm8k with engine, file, limitN doing
     end for
     if lastHasDigit and goldHasDigit then
       set attempted to attempted plus 1
-      set a to float(lastNum)
+      # strip non-digit edges (e.g. trailing sentence periods) before parsing
+      set cleanA to lastNum.trim()
+      while len(cleanA) > 0 do
+        set lastCh to cleanA[len(cleanA) minus 1]
+        if ord(lastCh) >= 48 and ord(lastCh) <= 57 then
+          break
+        end if
+        set cleanA to cleanA[0 until len(cleanA) minus 1]
+      end while
+      while len(cleanA) > 0 do
+        set firstCh to cleanA[0]
+        if ord(firstCh) >= 48 and ord(firstCh) <= 57 then
+          break
+        end if
+        set cleanA to cleanA[1 until len(cleanA)]
+      end while
+      set a to float(cleanA)
       set g to float(item.gold)
       if abs(a minus g) < 0.01 then
         set correct to correct plus 1

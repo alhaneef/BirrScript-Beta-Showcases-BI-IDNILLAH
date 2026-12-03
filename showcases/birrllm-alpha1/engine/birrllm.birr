@@ -289,9 +289,14 @@ class BirrLLMAlpha1
   end function
 
   function subQueryHits with question, intent doing
-    # think: decompose and gather evidence per sub-question, union the hits
+    # think: decompose and gather evidence per sub-question, union the hits.
+    # The FULL question is always searched first: exact-quote tasks (ayah
+    # attribution, hadith identification) depend on the complete phrasing.
     set analysis to _think.analyze(question)
-    set subs to _think.decompose(question, analysis)
+    set subs to [question]
+    for each dsq in _think.decompose(question, analysis) do
+      subs.push(dsq)
+    end for
     set allHits to []
     set seen to {}
     set domains to intent.domains

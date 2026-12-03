@@ -70,7 +70,14 @@ function optionFtsScore with retriever, qPart, optionText, domains doing
   set score to best times (1.0 plus 0.06 times len(rows))
   # verbatim support: option text (normalized) present in top evidence bodies
   set optNorm to _text.normalizeText(optionText)
+  set checked to 0
   for each row in rows do
+    # verbatim support only from the TOP evidence rows: on a large store, weak
+    # documents can contain almost any phrasing and must not award the bonus
+    if checked >= 3 then
+      break
+    end if
+    set checked to checked plus 1
     set bodyNorm to _text.normalizeText(row.body)
     if bodyNorm.contains(optNorm) then
       set score to score plus 6.0
@@ -143,9 +150,22 @@ function answerMcqIn with retriever, question, options, domains doing
   return {choice: best, grounded: anyCombined, topScore: scores[best], optionScores: scores}
 end function
 
+function avgOptionTokens with options doing
+  set total to 0
+  for each o in options do
+    set total to total plus len(_text.tokenize(o.text))
+  end for
+  if len(options) == 0 then
+    return 0.0
+  end if
+  return (total times 1.0) / len(options)
+end function
+
 function answerMcqChoose with engine, question, options, domains doing
-  # learned reranker when the engine carries trained weights; heuristic otherwise
-  if engine.model != nothing then
+  # learned reranker when the engine carries trained weights AND the item matches
+  # its training distribution (short-option knowledge MCQ). Long-statement items
+  # (TruthfulQA-style best-answer selection) stay on the calibrated heuristic path.
+  if engine.model != nothing and avgOptionTokens(options) <= 8.0 then
     return _rerank.answerMcq(engine.retriever, question, options, domains, engine.model)
   end if
   return answerMcqIn(engine.retriever, question, options, domains)
