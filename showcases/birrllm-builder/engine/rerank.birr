@@ -1,0 +1,258 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# rerank.birr — BirrLLM Alpha1 learned reranking: extracts a feature vector for every
+# (question, option) pair from real retrieval evidence, then scores it with learned
+# logistic weights (trained on real benchmark train splits by train.birr). The SAME
+# feature extractor serves training and evaluation — no train/eval skew.
+# Astaghfirullaaha wa atoobu ilayh.
+
+import _text from "./text.birr"
+
+set FEATURE_NAMES to ["best_combined_bm25", "verbatim_support", "option_coverage",
+  "cooccurring_docs", "option_specificity", "option_length", "best_doc_domain_prior",
+  "option_echoes_question"]
+
+set DOMAIN_PRIOR to {
+  "quran-ar": 0.55, "quran-en": 0.55, "hadith-en": 0.55, "hadith-ar": 0.5,
+  "curated": 0.5, "coding": 0.6, "wiki": 0.5, "knowledge": 0.5, "science": 0.6,
+  "trivia": 0.5, "squad": 0.55
+}
+
+function defaultModel doing
+  # hand-initialized weights ≈ the pre-training heuristic; training replaces them
+  return {w: [0.9, 0.55, 0.5, 0.7, 0.0, -0.05, 0.25, -0.35], b: 0.0, trained: false,
+    featureNames: FEATURE_NAMES, trainedAt: "", trainMeta: ""}
+end function
+
+function queryPartFor with question doing
+  set qToks to _text.tokenize(question)
+  set qParts to []
+  for each t in qToks do
+    qParts.push("\"{t}\"")
+  end for
+  if len(qParts) == 0 then
+    return {part: "", toks: qToks}
+  end if
+  return {part: qParts.join(" OR "), toks: qToks}
+end function
+
+function optionFtsRows with retriever, qPart, optionText, domains doing
+  # one merged FTS query per option: question OR option terms, best evidence first
+  set oToks to _text.tokenize(optionText)
+  if len(oToks) == 0 then
+    return {rows: [], oToks: oToks}
+  end if
+  set oParts to []
+  for each t in oToks do
+    oParts.push("\"{t}\"")
+  end for
+  set merged to ""
+  if len(qPart) > 0 then
+    set merged to "({qPart} OR {oParts.join(' OR ')})"
+  else
+    set merged to oParts.join(" OR ")
+  end if
+  set rows to []
+  if domains == nothing then
+    set rows to retriever.conn.query(
+      """select d.domain as domain, d.body as body, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
+         join docs d on d.id = f.rowid
+         where docs_fts match ? order by s desc limit 8""", [merged])
+  else
+    set conds to []
+    for each dm in domains do
+      conds.push("?")
+    end for
+    set params to [merged]
+    for each dm in domains do
+      params.push(dm)
+    end for
+    set rows to retriever.conn.query(
+      """select d.domain as domain, d.body as body, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
+         join docs d on d.id = f.rowid
+         where docs_fts match ? and d.domain in ({conds.join(', ')}) order by s desc limit 8""", params)
+  end if
+  return {rows: rows, oToks: oToks}
+end function
+
+function clampF with v, hi doing
+  if v < 0.0 then
+    return 0.0
+  end if
+  if v > hi then
+    return hi
+  end if
+  return v
+end function
+
+function optionFeatures with qToks, optionText, rows doing
+  # features from the option's evidence rows (all real retrieval signals)
+  set optNorm to _text.normalizeText(optionText)
+  set feats to [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0]
+  if len(rows) == 0 then
+    return feats
+  end if
+  # f1: best combined bm25 (scaled)
+  set feats[0] to clampF(rows[0].s / 8.0, 1.5)
+  # f2: verbatim support + f3: token coverage + f4: co-occurring docs
+  set verbatim to false
+  set cooc to 0
+  set covHits to 0.0
+  set oTokCount to 0
+  set totalLen to 0
+  set toks to _text.tokenize(optionText)
+  set oTokCount to len(toks)
+  for each t in toks do
+    set totalLen to totalLen plus len(t)
+  end for
+  for each row in rows do
+    set bodyNorm to " {_text.normalizeText(row.body)} "
+    if bodyNorm.contains(optNorm) then
+      set verbatim to true
+    end if
+    set qHit to false
+    set oHit to false
+    for each t in toks do
+      if bodyNorm.contains(" {t} ") then
+        set oHit to true
+        break
+      end if
+    end for
+    for each t in qToks do
+      if bodyNorm.contains(" {t} ") then
+        set qHit to true
+        break
+      end if
+    end for
+    if qHit and oHit then
+      set cooc to cooc plus 1
+    end if
+    # coverage: fraction of option tokens present in this doc (best doc wins)
+    set docHits to 0
+    for each t in toks do
+      if bodyNorm.contains(" {t} ") then
+        set docHits to docHits plus 1
+      end if
+    end for
+    if oTokCount > 0 then
+      set frac to (docHits times 1.0) / oTokCount
+      if frac > covHits then
+        set covHits to frac
+      end if
+    end if
+  end for
+  if verbatim then
+    set feats[1] to 1.0
+  end if
+  set feats[2] to clampF(covHits, 1.0)
+  set feats[3] to clampF((cooc times 1.0) / len(rows), 1.0)
+  # f5: specificity (avg option token length, scaled)
+  if oTokCount > 0 then
+    set feats[4] to clampF((totalLen times 1.0) / oTokCount / 12.0, 1.0)
+    set feats[5] to clampF((oTokCount times 1.0) / 6.0, 1.0)
+  end if
+  # f7: domain prior of best doc
+  set feats[6] to DOMAIN_PRIOR.getOrDefault(rows[0].domain, 0.5)
+  # f8: option echoed inside the question (often the trap option)
+  return feats
+end function
+
+function optionEcho with question, optionText doing
+  set qn to _text.normalizeText(question)
+  set optN to _text.normalizeText(optionText)
+  if len(optN) < 3 then
+    return 0.0
+  end if
+  if qn.contains(optN) then
+    return 1.0
+  end if
+  return 0.0
+end function
+
+function scoreOption with model, feats, echo doing
+  set s to model.b
+  set i to 0
+  for each w in model.w do
+    set s to s plus (w times feats[i])
+    set i to i plus 1
+  end for
+  set s to s plus (model.w[7] times echo)
+  return s
+end function
+
+function evalEvidenceFallback with retriever, question, options doing
+  # when no combined matches at all: score options against the question's own evidence
+  set hits to retriever.search(question, {limit: 4})
+  set evidence to ""
+  set used to 0
+  for each h in hits do
+    set body to retriever.docBody(h.id)
+    if len(body) > 300 then
+      set body to body[0 until 300]
+    end if
+    set evidence to evidence + " " + h.title + " " + h.snippet.replace("⟦", "").replace("⟧", "") + " " + body
+    set used to used plus 1
+    if used >= 3 then
+      break
+    end if
+  end for
+  set evNorm to " {_text.normalizeText(evidence)} "
+  set scores to []
+  for each opt in options do
+    set toks to _text.tokenize(opt.text)
+    if len(toks) == 0 then
+      scores.push(0.0)
+      continue
+    end if
+    set hitsCount to 0
+    for each t in toks do
+      if evNorm.contains(" {t} ") then
+        set hitsCount to hitsCount plus 1
+        continue
+      end if
+      if evNorm.contains(t) then
+        set hitsCount to hitsCount plus 0.5
+      end if
+    end for
+    scores.push(hitsCount / len(toks))
+  end for
+  return scores
+end function
+
+function answerMcq with retriever, question, options, domains, model doing
+  set qp to queryPartFor(question)
+  set scores to []
+  set anyCombined to false
+  for each opt in options do
+    set fr to optionFtsRows(retriever, qp.part, opt.text, domains)
+    set feats to []
+    set echo to optionEcho(question, opt.text)
+    if len(fr.rows) == 0 and len(qp.part) == 0 then
+      set feats to [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, echo]
+    else
+      set feats to optionFeatures(qp.toks, opt.text, fr.rows)
+      set feats[7] to echo
+    end if
+    if len(fr.rows) > 0 then
+      set anyCombined to true
+    end if
+    scores.push(scoreOption(model, feats, echo))
+  end for
+  if not anyCombined then
+    set scores to evalEvidenceFallback(retriever, question, options)
+  end if
+  set best to 0
+  set n to len(scores)
+  for i from 1 until n do
+    if scores[i] > scores[best] then
+      set best to i
+    end if
+  end for
+  return {choice: best, grounded: anyCombined, topScore: scores[best], optionScores: scores}
+end function
+
+# Astaghfirullaaha wa atoobu ilayh.

@@ -14,6 +14,7 @@ import {
   AttributeError, NullError, MatchError, ImportError,
   ArithmeticError, ZeroDivisionError, FileError, FileNotFoundError,
   NetworkError, TaskCancelledError, ChannelClosedError, PermissionError, UserError,
+  RecursionError, nearestWord,
 } from "./errors.js";
 import {
   BirrV, BirrList, BirrMap, BirrSet, BirrTuple, BirrRange, BirrDecimal,
@@ -21,6 +22,7 @@ import {
   TaskValue, ChannelValue, GeneratorValue, BirrParam,
   typeofValue, truthy, equals, compareValues, mapKeyOf, toDisplayString, toRepr,
   numAdd, numSub, numMul, numDiv, numFloorDiv, numMod, numPow,
+  MAX_MATERIALIZED,
 } from "./values.js";
 import { Environment } from "./environment.js";
 import { buildNativeMethods, NativeMethod } from "./methods.js";
@@ -62,6 +64,8 @@ export interface InterpreterOptions {
   stdout?: (s: string) => void;
   stderr?: (s: string) => void;
   input?: () => Promise<string>;
+  /** Maximum Birr-level call depth before a RecursionError (spec §11/§14). Default 10000. */
+  maxCallDepth?: number;
 }
 
 interface ParallelScope {
@@ -84,11 +88,15 @@ export class Interpreter {
   stdout: (s: string) => void;
   stderr: (s: string) => void;
   inputFn: () => Promise<string>;
+  /** Configurable call-depth guard (default 10000; spec §14 resource caps). */
+  readonly maxCallDepth: number;
+  private callDepth = 0;
   public modules: ModuleResolver;
 
   constructor(opts: InterpreterOptions = {}) {
     this.filePath = opts.filePath ?? null;
     this.capabilities = opts.capabilities ?? new Set(["fs", "http", "env", "io"]);
+    this.maxCallDepth = Math.max(1, opts.maxCallDepth ?? 10_000);
     this.stdout = opts.stdout ?? ((s) => process.stdout.write(s));
     this.stderr = opts.stderr ?? ((s) => process.stderr.write(s));
     this.inputFn = opts.input ?? (async () => {
@@ -128,6 +136,7 @@ export class Interpreter {
       ["ChannelClosedError", ChannelClosedError],
       ["PermissionError", PermissionError],
       ["UserError", UserError],
+      ["RecursionError", RecursionError],
     ];
     for (const [name, ctor] of errorCtors) {
       this.builtinErrorNames.add(name);
@@ -163,6 +172,19 @@ export class Interpreter {
 
   // ---- statements ----
   async evalStmt(stmt: A.Stmt, env: Environment): Promise<BirrV | null> {
+    try {
+      return await this.evalStmtInner(stmt, env);
+    } catch (e) {
+      // error-quality law (spec §11): every runtime error carries its location.
+      // The innermost failing statement stamps positionless errors first.
+      if (e instanceof BirrError && e.line === null && stmt.span && stmt.span.line) {
+        e.withPosition(this.pos(stmt.span), this.filePath);
+      }
+      throw e;
+    }
+  }
+
+  private async evalStmtInner(stmt: A.Stmt, env: Environment): Promise<BirrV | null> {
     switch (stmt.kind) {
       case "VarDecl": return this.evalVarDecl(stmt, env);
       case "ConstDecl": {
@@ -502,7 +524,10 @@ export class Interpreter {
       throw new TypeError2(`repeat count must be an Int, got ${typeofValue(countV)}`).withPosition(this.pos(stmt.span));
     }
     const n = Number(countV);
-    if (n < 0) throw new ValueError("repeat count cannot be negative");
+    if (n < 0) throw new ValueError("repeat count cannot be negative").withPosition(this.pos(stmt.span));
+    if (n > MAX_MATERIALIZED) {
+      throw new ValueError(`repeat count ${countV} exceeds the safe cap of ${MAX_MATERIALIZED} iterations`).withPosition(this.pos(stmt.span));
+    }
     for (let i = 0; i < n; i++) {
       const r = await this.runLoopBody(stmt.body, env, stmt.label);
       if (r === "break") break;
@@ -992,6 +1017,21 @@ export class Interpreter {
     if (this.userErrorClasses.has(cls.name)) {
       return this.instantiateErrorClass(cls, args, span);
     }
+    // constructor recursion shares the call-depth guard
+    if (++this.callDepth > this.maxCallDepth) {
+      this.callDepth--;
+      throw new RecursionError(
+        `recursion too deep: constructor chain for '${cls.name}' exceeded ${this.maxCallDepth} levels`,
+      ).withHint("a constructor must not create instances of its own class without a stopping condition");
+    }
+    try {
+      return await this.instantiateInner(cls, args, span, env);
+    } finally {
+      this.callDepth--;
+    }
+  }
+
+  private async instantiateInner(cls: BirrClass, args: BirrV[], span: A.Span, env: Environment): Promise<BirrV> {
     const obj = new BirrObject();
     obj.classRef = cls;
     // constructors execute in the class's declaration scope (definition closure),
@@ -1184,6 +1224,23 @@ export class Interpreter {
       const r = await (fn.native as (a: BirrV[]) => BirrV | Promise<BirrV>)(args);
       return r;
     }
+    // call-depth guard (spec §11/§14): runaway recursion raises a clear RecursionError
+    // instead of exhausting the host stack or hanging the process
+    if (++this.callDepth > this.maxCallDepth) {
+      this.callDepth--;
+      const name = fn.name ? ` '${fn.name}'` : "";
+      throw new RecursionError(
+        `recursion too deep: call depth exceeded ${this.maxCallDepth} while calling${name}`,
+      ).withHint("check that every recursive call moves toward a base case, or raise the limit with the maxCallDepth host option");
+    }
+    try {
+      return await this.callFunctionInner(fn, args, thisBinding);
+    } finally {
+      this.callDepth--;
+    }
+  }
+
+  private async callFunctionInner(fn: BirrFunctionValue, args: BirrV[], thisBinding: BirrV | null): Promise<BirrV> {
     const callEnv = new Environment(fn.closureEnv as Environment);
     if (thisBinding !== null && thisBinding !== undefined) {
       callEnv.declare("this", thisBinding);
@@ -1456,13 +1513,15 @@ export class Interpreter {
 
   // ---- iteration abstraction ----
   async *asyncIterate(v: BirrV, span: A.Span): AsyncGenerator<BirrV> {
-    if (v instanceof BirrList) { for (const x of v.items) yield x; return; }
+    if (v instanceof BirrList) { for (const x of [...v.items]) yield x; return; }
     if (v instanceof BirrTuple) { for (const x of v.items) yield x; return; }
-    if (v instanceof BirrSet) { for (const x of v.entries.values()) yield x; return; }
+    if (v instanceof BirrSet) { for (const x of [...v.entries.values()]) yield x; return; }
     if (v instanceof BirrRange) { for (const x of v.iter()) yield x; return; }
-    if (typeof v === "string") { for (const ch of v) yield ch; return; }
+    if (typeof v === "string") { for (const ch of [...v]) yield ch; return; }
     if (v instanceof BirrMap) {
-      for (const { key, value } of v.entries.values()) yield new BirrTuple([key, value]);
+      // snapshot at loop start: mutating a collection during for-each cannot
+      // loop forever or skip elements — the loop walks the original shape (spec §5.2)
+      for (const { key, value } of [...v.entries.values()]) yield new BirrTuple([key, value]);
       return;
     }
     if (v instanceof GeneratorValue) {
@@ -1531,7 +1590,8 @@ export class Interpreter {
         let step = 1n;
         if (expr.step) {
           const s = await this.evalExpr(expr.step, env);
-          if (typeof s !== "bigint") throw new TypeError2("range step must be Int");
+          if (typeof s !== "bigint") throw new TypeError2("range step must be Int").withPosition(this.pos(expr.span));
+          if (s === 0n) throw new ValueError("range step cannot be zero").withPosition(this.pos(expr.span));
           step = s;
         }
         return new BirrRange(from, to, expr.inclusive, step);
@@ -1580,6 +1640,9 @@ export class Interpreter {
       }
       case "UnaryExpr": {
         const v = await this.evalExpr(expr.operand, env);
+        if (typeof v !== "bigint" && typeof v !== "number" && !(v instanceof BirrDecimal)) {
+          throw new TypeError2(`unary minus expects a numeric value, got ${typeofValue(v)}`).withPosition(this.pos(expr.span));
+        }
         return numSub(0 as BirrV, v);
       }
       case "NotExpr": {
@@ -1681,17 +1744,29 @@ export class Interpreter {
       if (p.kind === "text") {
         out += p.text;
       } else {
-        // parse the interpolation source (tokens are not pre-lexed for parts)
-        const { tokenize } = await import("./lexer.js");
-        const { Parser } = await import("./parser.js");
-        const toks = tokenize(p.source);
-        const ast = new Parser(toks).parseProgram();
-        let v: BirrV = null;
-        for (const s of ast) {
-          if (s.kind === "ExprStmt") v = await this.evalExpr(s.expr, env);
-          else v = await this.evalStmt(s, env);
+        try {
+          // parse the interpolation source (tokens are not pre-lexed for parts)
+          const { tokenize } = await import("./lexer.js");
+          const { Parser } = await import("./parser.js");
+          const toks = tokenize(p.source);
+          const ast = new Parser(toks).parseProgram();
+          let v: BirrV = null;
+          for (const s of ast) {
+            if (s.kind === "ExprStmt") v = await this.evalExpr(s.expr, env);
+            else v = await this.evalStmt(s, env);
+          }
+          out += v === null ? "nothing" : toDisplayString(v);
+        } catch (e) {
+          // errors inside `{...}` interpolation come from a sub-parse whose
+          // coordinates are relative to the fragment — re-point them at the
+          // interpolation's real position in the source (spec §11)
+          if (e instanceof BirrError && p.line) {
+            e.line = p.line;
+            e.column = p.column ?? 1;
+            if (this.filePath) e.filePath = this.filePath;
+          }
+          throw e;
         }
-        out += v === null ? "nothing" : toDisplayString(v);
       }
     }
     return out;
@@ -1752,6 +1827,21 @@ export class Interpreter {
   private async evalBinExpr(expr: A.BinExpr, env: Environment): Promise<BirrV> {
     const left = await this.evalExpr(expr.left, env);
     const right = await this.evalExpr(expr.right, env);
+    try {
+      return await this.applyBinOp(expr, left, right);
+    } catch (e) {
+      // common pitfall: `print -1` parses as (print) - 1 because print is a plain
+      // builtin function (spec §2.2) — guide the programmer instead of a cryptic error
+      if (e instanceof TypeError2 && (left instanceof BirrFunctionValue) && ["+", "-", "*", "/", "//", "%", "**"].includes(expr.op)) {
+        throw new TypeError2(
+          `cannot use the function '${(expr.left as { name?: string }).name ?? "value"}' in arithmetic (operator '${expr.op}')`,
+        ).withHint("functions are called with parentheses — for example: print(-1)").withPosition(this.pos(expr.span));
+      }
+      throw e;
+    }
+  }
+
+  private async applyBinOp(expr: A.BinExpr, left: BirrV, right: BirrV): Promise<BirrV> {
     switch (expr.op) {
       case "+": {
         if (left instanceof BirrObject) {
@@ -1794,11 +1884,23 @@ export class Interpreter {
           if (m) return await this.callFunction(m, [right], left);
         }
         if (typeof left === "string" && typeof right === "bigint") {
-          return left.repeat(Number(right));
+          // repeat semantics (spec §3.3): count <= 0 yields the empty string;
+          // oversized repeats are refused instead of exhausting memory
+          const n = Number(right);
+          if (n <= 0) return "";
+          if (n * left.length > MAX_MATERIALIZED) {
+            throw new ValueError(`string repeat of ${n} copies exceeds the safe cap of ${MAX_MATERIALIZED} characters`).withPosition(this.pos(expr.span));
+          }
+          return left.repeat(n);
         }
         if (left instanceof BirrList && typeof right === "bigint") {
+          const n = Number(right);
+          if (n <= 0) return new BirrList([]);
+          if (n * left.items.length > MAX_MATERIALIZED) {
+            throw new ValueError(`list repeat of ${n} copies exceeds the safe cap of ${MAX_MATERIALIZED} elements`).withPosition(this.pos(expr.span));
+          }
           const out: BirrV[] = [];
-          for (let i = 0; i < Number(right); i++) out.push(...left.items);
+          for (let i = 0; i < n; i++) out.push(...left.items);
           return new BirrList(out);
         }
         return numMul(left, right);
@@ -2002,7 +2104,15 @@ export class Interpreter {
       if (obj instanceof BirrMap) {
         const k = mapKeyOf(idx);
         const e = obj.entries.get(k);
-        if (!e) throw new KeyError(`key ${toRepr(idx)} not found`).withPosition(this.pos(span));
+        if (!e) {
+          const err = new KeyError(`key ${toRepr(idx)} not found in map with ${obj.entries.size} entr${obj.entries.size === 1 ? "y" : "ies"}`);
+          // "did you mean" only makes sense for text keys
+          if (typeof idx === "string") {
+            const suggestion = nearestWord(idx, [...obj.entries.values()].map(en => en.key).filter((k2): k2 is string => typeof k2 === "string"));
+            if (suggestion) err.withHint(`did you mean '${suggestion}'?`);
+          }
+          throw err.withPosition(this.pos(span));
+        }
         return e.value;
       }
       if (typeof obj === "string") {
@@ -2011,14 +2121,23 @@ export class Interpreter {
         return chars[i];
       }
       if (obj instanceof BirrRange) {
-        const i = Number(idx);
-        if (i < 0) throw new IndexError("negative range index unsupported");
+        const i = typeof idx === "bigint" ? Number(idx) : NaN;
+        if (!Number.isInteger(i)) {
+          throw new TypeError2(`range index must be an Int, got ${typeofValue(idx)}`).withPosition(this.pos(span));
+        }
+        let n = i;
+        if (n < 0) {
+          const l = Number(obj.length);
+          if (Math.abs(i) <= l) n += l;
+        }
+        if (n < 0) throw new IndexError(`range index ${i} out of range`).withPosition(this.pos(span));
         let c = 0;
         for (const x of obj.iter()) {
-          if (c === i) return x;
+          if (c === n) return x;
           c++;
+          if (c > n) break;
         }
-        throw new IndexError(`range index ${i} out of range`).withPosition(this.pos(span));
+        throw new IndexError(`range index ${i} out of range for length ${obj.length}`).withPosition(this.pos(span));
       }
       if (obj instanceof BirrObject) {
         const get = this.findConvention(obj, "get");
@@ -2034,43 +2153,61 @@ export class Interpreter {
   }
 
   private evalSlice(obj: BirrV, fromV: BirrV | null, toV: BirrV | null, inclusive: boolean, stepV: BirrV | null, span: A.Span): BirrV {
-    const norm = (v: BirrV | null, len: number, isStart: boolean): number => {
-      if (v === null) return isStart ? 0 : len;
-      let i = Number(v);
-      if (i < 0) i += len;
-      if (i < 0) i = 0;
-      if (i > len) i = len;
-      return i;
-    };
     const step = stepV === null ? 1 : Number(stepV);
-    if (step === 0) throw new ValueError("slice step cannot be zero");
-    if (obj instanceof BirrList) {
-      const a = norm(fromV, obj.items.length, true);
-      const bRaw = toV === null ? obj.items.length : Number(toV) + (inclusive ? 1 : 0) + (Number(toV) < 0 ? obj.items.length : 0);
-      const b = Math.min(Math.max(bRaw, 0), obj.items.length);
+    if (stepV !== null && typeof stepV !== "bigint" && !Number.isInteger(step)) {
+      throw new TypeError2(`slice step must be an Int, got ${typeofValue(stepV)}`).withPosition(this.pos(span));
+    }
+    if (step === 0) throw new ValueError("slice step cannot be zero").withPosition(this.pos(span));
+    const intBound = (v: BirrV | null, what: string): number | null => {
+      if (v === null) return null;
+      if (typeof v !== "bigint") {
+        throw new TypeError2(`${what} must be an Int, got ${typeofValue(v)}`).withPosition(this.pos(span));
+      }
+      return Number(v);
+    };
+    const fromRaw = intBound(fromV, "slice start");
+    const toRaw = intBound(toV, "slice end");
+    const lenOf = (v: BirrV): number => {
+      if (v instanceof BirrList || v instanceof BirrTuple) return v.items.length;
+      if (typeof v === "string") return [...v].length;
+      return 0;
+    };
+    const len = lenOf(obj);
+    // start: default 0 for forward slices, last element for reverse slices (Python rule)
+    let a = fromRaw === null ? (step > 0 ? 0 : len - 1) : fromRaw;
+    if (a < 0) a += len;
+    if (a > len) a = len;
+    if (a < 0) a = 0;
+    // end window: default past-the-end forward, before-the-start reverse
+    let b: number;
+    if (toRaw === null) {
+      b = step > 0 ? len : -1;
+    } else {
+      let t = toRaw;
+      if (t < 0) t += len;
+      if (t < 0) t = step > 0 ? 0 : -1;
+      if (t > len) t = len;
+      // `to` is inclusive by default: widen the window in the walking direction
+      b = inclusive ? (step > 0 ? t + 1 : t - 1) : t;
+    }
+    const collect = (n: number, at: (i: number) => BirrV): BirrV[] => {
       const out: BirrV[] = [];
-      if (step > 0) for (let i = a; i < b; i += step) out.push(obj.items[i]);
-      else for (let i = b - 1; i >= a; i += step) { if (i < 0) break; out.push(obj.items[i]); }
-      return new BirrList(out);
+      if (step > 0) {
+        for (let i = Math.min(a, n); i < b && i < n; i += step) out.push(at(i));
+      } else {
+        for (let i = Math.min(a, n - 1); i > b && i >= 0; i += step) out.push(at(i));
+      }
+      return out;
+    };
+    if (obj instanceof BirrList) {
+      return new BirrList(collect(obj.items.length, i => obj.items[i]!));
     }
     if (typeof obj === "string") {
       const chars = [...obj];
-      const a = norm(fromV, chars.length, true);
-      const bRaw = toV === null ? chars.length : Number(toV) + (inclusive ? 1 : 0) + (Number(toV) < 0 ? chars.length : 0);
-      const b = Math.min(Math.max(bRaw, 0), chars.length);
-      const out: string[] = [];
-      if (step > 0) for (let i = a; i < b; i += step) out.push(chars[i]);
-      else for (let i = b - 1; i >= a; i += step) { if (i < 0) break; out.push(chars[i]); }
-      return out.join("");
+      return collect(chars.length, i => chars[i]!).join("");
     }
     if (obj instanceof BirrTuple) {
-      const a = norm(fromV, obj.items.length, true);
-      const bRaw = toV === null ? obj.items.length : Number(toV) + (inclusive ? 1 : 0) + (Number(toV) < 0 ? obj.items.length : 0);
-      const b = Math.min(Math.max(bRaw, 0), obj.items.length);
-      const out: BirrV[] = [];
-      if (step > 0) for (let i = a; i < b; i += step) out.push(obj.items[i]);
-      else for (let i = b - 1; i >= a; i += step) { if (i < 0) break; out.push(obj.items[i]); }
-      return new BirrTuple(out);
+      return new BirrTuple(collect(obj.items.length, i => obj.items[i]!));
     }
     throw new TypeError2(`${typeofValue(obj)} is not sliceable`).withPosition(this.pos(span));
   }
@@ -2312,11 +2449,16 @@ export class Interpreter {
     if (container instanceof BirrRange) {
       if (typeof item !== "bigint") return false;
       if (container.to === null) return false;
-      if (container.step <= 0n) return false;
-      const start = container.from;
-      const end = container.inclusive ? container.to : container.to - 1n;
-      if (item < start || item > end) return false;
-      return (item - start) % container.step === 0n;
+      if (container.step === 0n) return false;
+      // mirror the iterator's natural-language auto-downward rule: `10 to 1` counts down
+      let step = container.step;
+      if (step > 0n && container.to < container.from) step = -step;
+      const dir = step > 0n ? 1n : -1n;
+      const beforeEnd = dir > 0n ? (container.inclusive ? item > container.to : item >= container.to)
+        : (container.inclusive ? item < container.to : item <= container.to);
+      if (beforeEnd) return false;
+      if (dir > 0n ? item < container.from : item > container.from) return false;
+      return ((item - container.from) % (step > 0n ? step : -step)) === 0n;
     }
     if (container instanceof BirrObject) {
       throw new TypeError2(`${typeofValue(container)} does not support 'contains'`).withPosition(this.pos(span));

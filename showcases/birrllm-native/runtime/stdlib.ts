@@ -14,7 +14,7 @@ import * as fsp from "node:fs/promises";
 import * as pathMod from "node:path";
 import * as crypto from "node:crypto";
 import { Interpreter } from "./interpreter.js";
-import { BirrModule, BirrList, BirrMap, BirrSet, BirrTuple, BirrRange, BirrFunctionValue, BirrV, BirrFile, GeneratorValue, mapKeyOf, toDisplayString, toRepr, typeofValue, truthy } from "./values.js";
+import { BirrModule, BirrList, BirrMap, BirrSet, BirrTuple, BirrRange, BirrFunctionValue, BirrV, BirrFile, GeneratorValue, mapKeyOf, toDisplayString, toRepr, typeofValue, truthy, MAX_MATERIALIZED } from "./values.js";
 import { BirrError, ValueError, TypeError2, PermissionError, FileNotFoundError, NetworkError, FileError, IndexError, wrapNative } from "./errors.js";
 import { tokenize } from "./lexer.js";
 import { Parser } from "./parser.js";
@@ -166,7 +166,14 @@ export function buildStdlibModule(name: string, interp: Interpreter): BirrModule
       return mod;
     }
     case "string": {
-      def("pad", fn("pad", (a) => s(arg(a, 0), "value").padStart(Number(arg(a, 1) ?? 0))));
+      const strCount = (v: BirrV, what: string): number => {
+        const n = Math.trunc(Number(v));
+        if (Number.isNaN(n)) throw new TypeError2(`${what} must be a non-negative integer, got ${typeofValue(v)}`);
+        if (n < 0) throw new ValueError(`${what} cannot be negative, got ${n}`);
+        if (n > MAX_MATERIALIZED) throw new ValueError(`${what} ${n} exceeds the safe cap of ${MAX_MATERIALIZED}`);
+        return n;
+      };
+      def("pad", fn("pad", (a) => s(arg(a, 0), "value").padStart(strCount(arg(a, 1) ?? 0, "pad length"))));
       def("truncate", fn("truncate", (a) => {
         const str = s(arg(a, 0), "value");
         const n = Number(arg(a, 1));
@@ -184,8 +191,8 @@ export function buildStdlibModule(name: string, interp: Interpreter): BirrModule
         if (!(l instanceof BirrList)) throw new TypeError2("join expects a list");
         return l.items.map(x => toDisplayString(x)).join(s(arg(a, 1), "separator"));
       }));
-      def("mask", fn("mask", (a) => "*".repeat(Math.max(0, Number(arg(a, 1) ?? 4)))));
-      def("repeat", fn("repeat", (a) => s(arg(a, 0), "value").repeat(Number(arg(a, 1)))));
+      def("mask", fn("mask", (a) => "*".repeat(strCount(arg(a, 1) ?? 4, "mask length"))));
+      def("repeat", fn("repeat", (a) => s(arg(a, 0), "value").repeat(strCount(arg(a, 1), "repeat count"))));
       return mod;
     }
     case "json": {
@@ -878,11 +885,6 @@ function toJsonSafe(v: BirrV): unknown {
     return o;
   }
   if (v instanceof BirrList) return v.items.map(toJsonSafe);
-  // JSON cannot serialize BigInt (BirrScript Int): convert safe-range ints to Number
-  if (typeof v === "bigint") {
-    if (v >= BigInt(Number.MIN_SAFE_INTEGER) && v <= BigInt(Number.MAX_SAFE_INTEGER)) return Number(v);
-    return v.toString();
-  }
   return v;
 }
 

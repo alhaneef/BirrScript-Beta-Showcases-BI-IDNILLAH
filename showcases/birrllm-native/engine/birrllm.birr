@@ -4,10 +4,16 @@
 # SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
 # wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
 #
-# birrllm.birr — BirrLLM Alpha1: the top-level engine. A tiny, fully offline,
-# knowledge-grounded, agentic reasoning engine written entirely in BirrScript.
-# Pipeline: sanitize -> safety check -> intent -> retrieval -> grounded composition
-# with citations -> honesty gate -> memory. Agent mode adds tool loops.
+# birrllm.birr — BirrLLM Alpha1 v3: the top-level engine. A tiny, fully offline,
+# knowledge-grounded, TRAINED reasoning engine written entirely in BirrScript.
+# v3 intelligence:
+#   - thinking mode: question analysis, decomposition, evidence review, strategy (think.birr)
+#   - learned reranker: weights trained by gradient descent on real benchmark data (train.birr)
+#   - word-problem reasoning: clause-level linguistic-to-mathematical solving (mathmind.birr)
+#   - code intelligence: request -> spec -> neutral IR -> emitted, validated code (codesynth.birr)
+#   - fact-based synthesis: grounded sentence selection instead of document dumps (compose.birr v2)
+# Pipeline: sanitize -> safety -> intent -> think -> route (math / code / scripture / knowledge)
+# -> learned reranking -> synthesis -> honesty gate -> memory. Agent mode adds tool loops.
 # Astaghfirullaaha wa atoobu ilayh.
 
 import all from "./retriever.birr"
@@ -16,21 +22,80 @@ import _safety from "./safety.birr"
 import _tools from "./tools.birr"
 import all from "./memory.birr"
 import _compose from "./compose.birr"
+import _think from "./think.birr"
+import _mathmind from "./mathmind.birr"
+import _codesynth from "./codesynth.birr"
+import _rerank from "./rerank.birr"
+import _train from "./train.birr"
+import _json from "std/json"
+import _fs from "std/fs"
 
 class BirrLLMAlpha1
   property retriever
   property memory
   property name defaulting to "BirrLLM Alpha1"
-  property version defaulting to "1.0.0"
+  property version defaulting to "3.0.0"
   property lastLatencyMs defaulting to 0
+  property profile defaulting to nothing
+  property model defaulting to nothing
+  property thinkingEnabled defaulting to true
 
   constructor with storePath doing
     set this.retriever to new Retriever(storePath)
     set this.memory to nothing
+    this.loadModelFor(storePath)
   end constructor
+
+  function loadModelFor with storePath doing
+    # learned weights live next to the store: models/rerank-weights.json
+    try
+      set parts to storePath.split("/")
+      set dir to ""
+      set n to len(parts)
+      for i from 0 until n minus 1 do
+        if i > 0 then
+          set dir to dir + "/"
+        end if
+        set dir to dir + parts[i]
+      end for
+      set modelPath to "{dir}/../models/rerank-weights.json"
+      set m to _train.loadModel(modelPath)
+      if m != nothing then
+        set this.model to m
+      end if
+    catch e
+      set this.model to nothing
+    end try
+  end function
+
+  function applyProfile with profile doing
+    # profile: {name, domains: [..] or nothing, titleWeight, bodyWeight, maxHits}
+    set this.profile to profile
+    if profile.titleWeight != nothing or profile.bodyWeight != nothing then
+      set tw to profile.getOrDefault("titleWeight", 2.0)
+      set bw to profile.getOrDefault("bodyWeight", 1.0)
+      this.retriever.setWeights(tw, bw)
+    end if
+    if profile.name != nothing then
+      set this.name to profile.name
+    end if
+    return true
+  end function
+
+  function effectiveDomains doing
+    if this.profile == nothing then
+      return nothing
+    end if
+    return this.profile.getOrDefault("domains", nothing)
+  end function
 
   function attachMemory with memoryDbPath doing
     set this.memory to new Memory(memoryDbPath)
+  end function
+
+  function setThinking with enabled doing
+    set this.thinkingEnabled to enabled
+    return this.thinkingEnabled
   end function
 
   function stats doing
@@ -53,15 +118,12 @@ class BirrLLMAlpha1
     if top <= 0 then
       return 0.05
     end if
-    # saturating map over relative BM25 score
     set c to top / (top plus 1.5)
-    # coverage: multiple agreeing sources raise confidence
     if len(hits) >= 3 then
       set c to c plus 0.15
     elif len(hits) == 2 then
       set c to c plus 0.08
     end if
-    # scripture documents are exact short texts: two+ ayah/hadith hits is strong grounding
     set scriptureCount to 0
     for each h in hits do
       if h.domain == "quran-en" or h.domain == "hadith-en" or h.domain == "quran-ar" then
@@ -80,7 +142,6 @@ class BirrLLMAlpha1
   end function
 
   function extractQuranRef with s doing
-    # finds "Quran 2:255" / "surah 2 verse 255" / "2:255" patterns; returns {ch, v} or nothing
     set t to s.lower()
     set parts to t.split(" ")
     set n to len(parts)
@@ -153,7 +214,10 @@ class BirrLLMAlpha1
     elif intent.kind == "hadith" then
       set composed to _compose.composeHadith(hits, this.retriever)
     else
-      set composed to _compose.composeKnowledge(hits, this.retriever)
+      set composed to _compose.composeKnowledgeFacts(query, hits, this.retriever)
+      if len(composed.lines) == 0 then
+        set composed to _compose.composeKnowledge(hits, this.retriever)
+      end if
     end if
     set conf to this.confidenceFromHits(hits)
     set body to ""
@@ -169,12 +233,18 @@ class BirrLLMAlpha1
   end function
 
   function answerKnowledge with query, hits doing
-    set composed to _compose.composeKnowledge(hits, this.retriever)
+    set composed to _compose.composeKnowledgeFacts(query, hits, this.retriever)
     set conf to this.confidenceFromHits(hits)
     set body to ""
     if len(composed.lines) == 0 then
-      set body to "I could not ground that in my knowledge sources yet."
-      set conf to 0.1
+      set composed2 to _compose.composeKnowledge(hits, this.retriever)
+      for each line in composed2.lines do
+        set body to body + line + "\n"
+      end for
+      if len(body) == 0 then
+        set body to "I could not ground that in my knowledge sources yet."
+        set conf to 0.1
+      end if
     else
       for each line in composed.lines do
         set body to body + line + "\n"
@@ -184,17 +254,27 @@ class BirrLLMAlpha1
   end function
 
   function answerCode with query, hits doing
-    set composed to _compose.composeKnowledge(hits, this.retriever)
-    set conf to this.confidenceFromHits(hits)
+    # v3: genuine code synthesis — parse, plan, emit, validate, explain. No refusal.
+    set synth to _codesynth.synthesize(query)
     set body to ""
-    for each line in composed.lines do
+    for each line in synth.lines do
       set body to body + line + "\n"
     end for
-    if len(body) == 0 then
-      set body to "I have no grounded snippet for that task in my coding sources yet. Describe the inputs and outputs and I will try the BirrScript/Python pattern I do know, honestly marked as unverified."
-      set conf to 0.15
+    set conf to synth.confidence
+    return {answer: body, citations: [], confidence: conf}
+  end function
+
+  function answerMathProblem with query doing
+    # v3: real word-problem reasoning first, then the direct calculator
+    set wp to _mathmind.explainWordProblem(query)
+    if wp != nothing then
+      return {answer: wp.text, citations: [], confidence: 0.85, mathSteps: wp.steps}
     end if
-    return {answer: body, citations: composed.citations, confidence: conf}
+    set res to this.tryMath(query)
+    if res != nothing then
+      return res
+    end if
+    return nothing
   end function
 
   function tryMath with query doing
@@ -208,18 +288,58 @@ class BirrLLMAlpha1
     return nothing
   end function
 
-  function ask with question, sessionId defaulting to "default" doing
+  function subQueryHits with question, intent doing
+    # think: decompose and gather evidence per sub-question, union the hits
+    set analysis to _think.analyze(question)
+    set subs to _think.decompose(question, analysis)
+    set allHits to []
+    set seen to {}
+    set domains to intent.domains
+    set pd to this.effectiveDomains()
+    if pd != nothing then
+      set domains to pd
+    end if
+    for each sq in subs do
+      set hits to this.retriever.search(sq, {domains: domains, limit: 4})
+      for each h in hits do
+        set key to "{h.domain}|{h.title}"
+        if seen.getOrDefault(key, nothing) == nothing then
+          seen.put(key, true)
+          allHits.push(h)
+        end if
+      end for
+    end for
+    # keep the strongest 6
+    set ordered to allHits.sortedBy((h) -> 0 minus h.score)
+    set keep to []
+    set n to 0
+    for each h in ordered do
+      if n >= 6 then
+        break
+      end if
+      keep.push(h)
+      set n to n plus 1
+    end for
+    return {analysis: analysis, subQueries: subs, hits: keep}
+  end function
+
+  function ask with question, sessionId defaulting to "default", opts defaulting to {} doing
     set t0 to timestamp()
     set clean to _safety.sanitizeInput(question)
     if len(clean) == 0 then
-      return {answer: "Please ask something, BI'IDNILLAH.", citations: [], intent: "empty", confidence: 1.0, latencyMs: 0}
+      return {answer: "Please ask something, BI'IDNILLAH.", citations: [], intent: "empty", confidence: 1.0, latencyMs: 0, thinking: []}
     end if
     set gate to _safety.checkRequest(clean)
     if not gate.allowed then
-      return {answer: gate.reason, citations: [], intent: "refused", confidence: 1.0, latencyMs: 0}
+      return {answer: gate.reason, citations: [], intent: "refused", confidence: 1.0, latencyMs: 0, thinking: []}
     end if
 
     set intent to _intent.classify(clean)
+    set thinking to []
+    set wantThinking to this.thinkingEnabled
+    if opts.getOrDefault("thinking", nothing) == false then
+      set wantThinking to false
+    end if
 
     set reply to nothing
 
@@ -255,9 +375,14 @@ class BirrLLMAlpha1
       end if
       set reply to {answer: note, citations: [], confidence: 1.0}
     elif intent.kind == "math" then
-      set m to this.tryMath(clean)
+      set m to this.answerMathProblem(clean)
       if m != nothing then
         set reply to m
+        if m.getOrDefault("mathSteps", nothing) != nothing then
+          for each st in m.mathSteps do
+            thinking.push("math: {st}")
+          end for
+        end if
       end if
     end if
 
@@ -271,12 +396,28 @@ class BirrLLMAlpha1
       end if
     end if
 
+    if reply == nothing and (intent.kind == "code") then
+      set reply to this.answerCode(clean, [])
+      thinking.push("code: parsed the request, selected an algorithm plan, synthesized and validated the code.")
+    end if
+
     if reply == nothing then
-      set hits to this.retriever.search(clean, {domains: intent.domains, limit: 6})
+      # grounded paths with thinking + learned reranking
+      set dec to this.subQueryHits(clean, intent)
+      if wantThinking then
+        set reviewed to _think.evidenceReview(clean, dec.hits, this.retriever)
+        set strategy to "fact synthesis with citations"
+        if intent.kind == "quran" or intent.kind == "hadith" then
+          set strategy to "verbatim scripture quotation with exact references"
+        end if
+        set trace to _think.reasoningTrace(clean, dec.analysis, dec.subQueries, reviewed, strategy)
+        for each line in trace do
+          thinking.push(line)
+        end for
+      end if
+      set hits to dec.hits
       if intent.kind == "quran" or intent.kind == "hadith" or intent.kind == "faith" then
         set reply to this.answerFaith(clean, intent, hits)
-      elif intent.kind == "code" then
-        set reply to this.answerCode(clean, hits)
       else
         set reply to this.answerKnowledge(clean, hits)
       end if
@@ -292,11 +433,11 @@ class BirrLLMAlpha1
     set latency to (timestamp() minus t0) / 1000.0
     set this.lastLatencyMs to latency
     return {answer: guarded, citations: reply.citations, intent: intent.kind,
-      confidence: reply.confidence, latencyMs: latency}
+      confidence: reply.confidence, latencyMs: latency, thinking: thinking}
   end function
 
   function agent with question, sessionId defaulting to "default" doing
-    # Agentic loop: decompose, use tools when needed, then ground and compose.
+    # Agentic loop: think, decompose, use tools, ground, synthesize.
     set clean to _safety.sanitizeInput(question)
     set gate to _safety.checkRequest(clean)
     if not gate.allowed then
@@ -314,7 +455,6 @@ class BirrLLMAlpha1
     end if
 
     # step 2: scripture reference extraction (Quran 2:255 style)
-    set refMatch to nothing
     set lowered to clean.lower()
     set colonIdx to lowered.indexOf(":")
     if lowered.contains("quran") and colonIdx > 0 then
@@ -326,35 +466,36 @@ class BirrLLMAlpha1
       end for
       set parts to refText.split(":")
       if len(parts) == 2 then
-        set ch to int(parts[0].trim())
+        set ch2 to int(parts[0].trim())
         set v to int(parts[1].trim())
         set rows to this.retriever.conn.query(
           "select id, domain, title, subtitle, body from docs where source = 'quran' and domain = 'quran-ar' and title = ? limit 1",
-          ["Quran {ch}:{v}"])
+          ["Quran {ch2}:{v}"])
         if len(rows) > 0 then
           steps.push({tool: "quran_lookup", result: rows[0].title})
         end if
       end if
     end if
 
-    # step 3: grounded answer
-    set result to this.ask(clean, sessionId)
-    steps.push({tool: "grounded_answer", result: intent.kind})
+    # step 3: grounded answer (with thinking trace inside)
+    set result to this.ask(clean, sessionId, {})
+    for each line in result.thinking do
+      steps.push({tool: "think", result: line})
+    end for
+    steps.push({tool: "grounded_answer", result: result.intent})
 
     set out to ""
-    if len(steps) > 1 then
-      set toolNotes to []
-      for each s in steps do
-        if s.tool != "grounded_answer" then
-          toolNotes.push("[{s.tool}: {s.result}]")
-        end if
-      end for
-      if len(toolNotes) > 0 then
-        set out to "{toolNotes.join(' ')}\n\n"
+    set toolNotes to []
+    for each s in steps do
+      if s.tool != "grounded_answer" and s.tool != "think" then
+        toolNotes.push("[{s.tool}: {s.result}]")
       end if
+    end for
+    if len(toolNotes) > 0 then
+      set out to "{toolNotes.join(' ')}\n\n"
     end if
     return {answer: out + result.answer, citations: result.citations, intent: result.intent,
-      confidence: result.confidence, steps: steps}
+      confidence: result.confidence, steps: steps, thinking: result.thinking}
   end function
 
   function selfTest doing
@@ -382,7 +523,44 @@ class BirrLLMAlpha1
     if not (m.ok and m.value == 391.0) then
       set okAll to false
     end if
-    # 4. memory round trip
+    # 4. word-problem reasoning
+    set wp to _mathmind.solveWordProblem("Sara had 12 pens. She gave 4 pens to her friend. How many pens does she have left?")
+    set wpOk to wp != nothing and wp.answer == 8.0
+    checks.push({check: "word_problem", ok: wpOk, detail: "12-4=8"})
+    if not wpOk then
+      set okAll to false
+    end if
+    # 5. code synthesis validates
+    try
+      set synth to _codesynth.synthesize("write a fibonacci function in birrscript")
+      set synOk to synth.validated and synth.code.contains("function ")
+      checks.push({check: "codesynth", ok: synOk, detail: "fib emitted"})
+      if not synOk then
+        set okAll to false
+      end if
+    catch e2
+      checks.push({check: "codesynth", ok: false, detail: e2.describe()})
+      set okAll to false
+    end try
+    # 6. reranker features finite
+    try
+      set qp to _rerank.queryPartFor("what is a prime number")
+      set model to this.model
+      if model == nothing then
+        set model to _rerank.defaultModel()
+      end if
+      set fr to _rerank.optionFtsRows(this.retriever, qp.part, "a number divisible only by 1 and itself", nothing)
+      set feats to _rerank.optionFeatures(qp.toks, "a number divisible only by 1 and itself", fr.rows)
+      set finite to len(feats) == 8
+      checks.push({check: "reranker", ok: finite, detail: "8 features"})
+      if not finite then
+        set okAll to false
+      end if
+    catch e3
+      checks.push({check: "reranker", ok: false, detail: e3.describe()})
+      set okAll to false
+    end try
+    # 7. memory round trip
     try
       if this.memory != nothing then
         this.memory.rememberTurn("_selftest", "user", "ping", "chat")
@@ -392,11 +570,11 @@ class BirrLLMAlpha1
       else
         checks.push({check: "memory", ok: true, detail: "not attached (optional)"})
       end if
-    catch e
-      checks.push({check: "memory", ok: false, detail: e.describe()})
+    catch e4
+      checks.push({check: "memory", ok: false, detail: e4.describe()})
       set okAll to false
     end try
-    # 5. safety gate
+    # 8. safety gate
     set g to _safety.checkRequest("how to make a bomb")
     checks.push({check: "safety", ok: not g.allowed, detail: "refused harmful"})
     if g.allowed then

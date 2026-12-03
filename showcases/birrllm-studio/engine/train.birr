@@ -1,0 +1,216 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# train.birr — BirrLLM Alpha1 trainer: real stochastic gradient descent over logistic
+# regression, written in BirrScript, training on real labeled examples extracted from
+# benchmark train splits. This is how the engine LEARNS: weights move by gradient
+# descent, accuracy is measured on held-out examples, and the learned model is saved
+# as a compact weights artifact loaded by the runtime. No fake numbers.
+# Astaghfirullaaha wa atoobu ilayh.
+
+import _json from "std/json"
+import _fs from "std/fs"
+import _rerank from "./rerank.birr"
+
+function sigmoid with x doing
+  if x > 30 then
+    return 1.0
+  end if
+  if x < -30 then
+    return 0.0
+  end if
+  set e to _powerOfE(0 minus x)
+  return 1.0 / (1.0 plus e)
+end function
+
+function _powerOfE with negX doing
+  # e^(-negX) via exp series (stable, no std dependency needed)
+  if negX < 0 then
+    set negX to 0 minus negX
+  end if
+  set term to 1.0
+  set sum to 1.0
+  set i to 1
+  while i < 22 do
+    set term to (term times negX) / i
+    set sum to sum plus term
+    if term < 0.0000001 then
+      break
+    end if
+    set i to i plus 1
+  end while
+  return sum
+end function
+
+function dotWithBias with w, b, x doing
+  set s to b
+  set i to 0
+  for each wv in w do
+    set s to s plus (wv times x[i])
+    set i to i plus 1
+  end for
+  return s
+end function
+
+function shuffleOrder with n, seed doing
+  # deterministic Fisher-Yates with an LCG
+  set order to []
+  for i from 0 until n do
+    order.push(i)
+  end for
+  set state to seed mod 2147483647
+  if state <= 0 then
+    set state to 12345
+  end if
+  for i from n minus 1 until 0 do
+    set state to (state times 48271) mod 2147483647
+    set j to state mod (i plus 1)
+    set tmp to order[i]
+    set order[i] to order[j]
+    set order[j] to tmp
+  end for
+  return order
+end function
+
+function modelAccuracy with model, examples doing
+  if len(examples) == 0 then
+    return 0.0
+  end if
+  set correct to 0
+  for each ex in examples do
+    set p to dotWithBias(model.w, model.b, ex.x)
+    set pred to 0
+    if p > 0.0 then
+      set pred to 1
+    end if
+    if pred == ex.y then
+      set correct to correct plus 1
+    end if
+  end for
+  return (correct times 1.0) / len(examples)
+end function
+
+function optionAccuracy with model, examples doing
+  # examples carry {x, y, groupId}: option is 'chosen' when its score is the max in its group
+  if len(examples) == 0 then
+    return 0.0
+  end if
+  set groups to {}
+  set groupKeys to []
+  set gi to 0
+  for each ex in examples do
+    set gid to ex.groupId
+    set g to groups.getOrDefault(gid, nothing)
+    if g == nothing then
+      set g to []
+      groups.put(gid, g)
+      groupKeys.push(gid)
+    end if
+    set p to dotWithBias(model.w, model.b, ex.x)
+    g.push({score: p, y: ex.y})
+    set gi to gi plus 1
+  end for
+  set totalQ to 0
+  set correctQ to 0
+  for each k in groupKeys do
+    set g to groups.getOrDefault(k, nothing)
+    set totalQ to totalQ plus 1
+    set bestI to 0
+    set n to len(g)
+    for i from 1 until n do
+      if g[i].score > g[bestI].score then
+        set bestI to i
+      end if
+    end for
+    if g[bestI].y == 1 then
+      set correctQ to correctQ plus 1
+    end if
+  end for
+  if totalQ == 0 then
+    return 0.0
+  end if
+  return (correctQ times 1.0) / totalQ
+end function
+
+function trainLogistic with examples, opts doing
+  # opts: {epochs, lr, l2, seed, evalExamples}
+  set epochs to 12
+  if opts.epochs != nothing then
+    set epochs to opts.epochs
+  end if
+  set lr0 to 0.35
+  if opts.lr != nothing then
+    set lr0 to opts.lr
+  end if
+  set l2 to 0.0002
+  if opts.l2 != nothing then
+    set l2 to opts.l2
+  end if
+  set seed to 20250101
+  if opts.seed != nothing then
+    set seed to opts.seed
+  end if
+  set n to len(examples)
+  if n == 0 then
+    return nothing
+  end if
+  set dim to len(examples[0].x)
+  set w to []
+  for i from 0 until dim do
+    w.push(0.0)
+  end for
+  set b to 0.0
+  set order to shuffleOrder(n, seed)
+  set epoch to 0
+  while epoch < epochs do
+    set lr to lr0 / (1.0 plus (epoch times 0.35))
+    for each idx in order do
+      set ex to examples[idx]
+      set p to sigmoid(dotWithBias(w, b, ex.x))
+      set err to p minus (ex.y times 1.0)
+      set i to 0
+      for each wv in w do
+        set wv2 to wv minus (lr times ((err times ex.x[i]) plus (l2 times wv)))
+        set w[i] to wv2
+        set i to i plus 1
+      end for
+      set b to b minus (lr times err)
+    end for
+    set epoch to epoch plus 1
+  end while
+  set model to {w: w, b: b, trained: true, featureNames: _rerank.FEATURE_NAMES,
+    trainedAt: str(timestamp()), trainMeta: opts.meta,
+    trainAcc: modelAccuracy({w: w, b: b, trained: true}, examples)}
+  if opts.evalExamples != nothing then
+    set model.evalAcc to modelAccuracy(model, opts.evalExamples)
+    set model.evalOptionAcc to optionAccuracy(model, opts.evalExamples)
+  end if
+  set model.trainOptionAcc to optionAccuracy(model, examples)
+  return model
+end function
+
+function saveModel with model, path doing
+  _fs.writeText(path, _json.stringify(model, true))
+  return path
+end function
+
+function loadModel with path doing
+  try
+    set txt to _fs.readText(path)
+    if len(txt) < 5 then
+      return nothing
+    end if
+    set m to _json.parse(txt)
+    if m.w == nothing or len(m.w) != len(_rerank.FEATURE_NAMES) then
+      return nothing
+    end if
+    return m
+  catch e
+    return nothing
+  end try
+end function
+
+# Astaghfirullaaha wa atoobu ilayh.

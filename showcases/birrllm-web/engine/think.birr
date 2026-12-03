@@ -1,0 +1,218 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# think.birr — BirrLLM Alpha1 thinking mode: a real reasoning layer. It analyzes what the
+# question actually asks, extracts the entities under discussion, decomposes the question
+# into sub-questions that can each be grounded, reviews the retrieved evidence with
+# per-document coverage, and decides a synthesis strategy. Every trace line is computed
+# from the question and the evidence — nothing is a canned response.
+# Astaghfirullaaha wa atoobu ilayh.
+
+import _text from "./text.birr"
+
+set QUESTION_MARKERS to [
+  {words: ["what is", "what are", "define", "meaning of", "meaning"], type: "definition"},
+  {words: ["difference", "compare", "versus", " vs ", "better", "similarities"], type: "comparison"},
+  {words: ["why", "what causes", "reason for", "reason"], type: "cause"},
+  {words: ["how do", "how to", "how can", "steps to", "way to"], type: "howto"},
+  {words: ["list", "examples of", "types of", "kinds of", "names of"], type: "list"},
+  {words: ["when", "where", "who was", "who is", "which"], type: "fact"},
+  {words: ["is there", "does", "can", "will", "did"], type: "verify"}
+]
+
+function analyze with question doing
+  set q to " {question.lower()} "
+  set kind to "fact"
+  set marker to ""
+  for each m in QUESTION_MARKERS do
+    for each w in m.words do
+      if q.contains(w) then
+        set kind to m.type
+        set marker to w
+        break
+      end if
+    end for
+    if len(marker) > 0 then
+      break
+    end if
+  end for
+  # entity candidates: quoted spans, capitalized spans, else leading content tokens
+  set entities to []
+  set raw to question.trim()
+  set segs to raw.split("\"")
+  if len(segs) >= 3 then
+    set e1 to segs[1].trim()
+    if len(e1) > 0 and len(e1) < 60 then
+      entities.push(e1)
+    end if
+  end if
+  if len(entities) == 0 then
+    # strip the question frame words, keep the core phrase
+    set core to q.replace(" what is ", " ").replace(" what are ", " ").replace(" who is ", " ")
+    set core to core.replace(" who was ", " ").replace(" why is ", " ").replace(" why does ", " ")
+    set core to core.replace(" how does ", " ").replace(" how do ", " ").replace(" explain ", " ")
+    set core to core.replace(" define ", " ").replace(" tell me about ", " ").trim()
+    set toks to _text.tokenize(core)
+    if len(toks) > 0 then
+      set keep to []
+      set n to 0
+      for each t in toks do
+        if n >= 4 then
+          break
+        end if
+        keep.push(t)
+        set n to n plus 1
+      end for
+      entities.push(keep.join(" "))
+    end if
+  end if
+  return {type: kind, marker: marker, entities: entities, tokenCount: len(_text.tokenize(question))}
+end function
+
+function decompose with question, analysis doing
+  # turn the question into independently groundable sub-questions
+  set subs to []
+  set e to ""
+  if len(analysis.entities) > 0 then
+    set e to analysis.entities[0]
+  end if
+  if analysis.type == "comparison" then
+    # find the two sides around the comparison marker
+    set lower to question.lower()
+    set sides to []
+    for each sep in [" versus ", " vs ", " or ", " and ", " compared to "] do
+      set idx to lower.indexOf(sep)
+      if idx > 2 and idx < len(lower) minus 3 then
+        set a to question[0 until idx].trim()
+        set b to question[idx plus len(sep) until len(question)].trim()
+        set b to b.replace("?", "").trim()
+        if len(a) > 1 and len(b) > 1 then
+          sides.push(a)
+          sides.push(b)
+          break
+        end if
+      end if
+    end for
+    if len(sides) == 2 then
+      subs.push("what is {sides[0]}")
+      subs.push("what is {sides[1]}")
+      subs.push("difference between {sides[0]} and {sides[1]}")
+    else
+      subs.push("what is {e}")
+    end if
+  elif analysis.type == "cause" then
+    subs.push("{e}")
+    subs.push("cause of {e}")
+    subs.push("reason for {e}")
+  elif analysis.type == "howto" then
+    subs.push("{e} method")
+    subs.push("how {e} works")
+    subs.push("{e} steps")
+  elif analysis.type == "definition" then
+    subs.push("definition of {e}")
+    subs.push("{e}")
+  elif analysis.type == "list" then
+    subs.push("{e}")
+    subs.push("examples of {e}")
+  else
+    subs.push("{e}")
+    if analysis.tokenCount > 6 then
+      set toks to _text.tokenize(question)
+      set extra to []
+      set n to 0
+      for each t in toks do
+        if n >= 6 then
+          break
+        end if
+        extra.push(t)
+        set n to n plus 1
+      end for
+      subs.push(extra.join(" "))
+    end if
+  end if
+  # drop empty/near-duplicate sub-queries
+  set out to []
+  set seen to {}
+  for each s in subs do
+    set t to s.trim()
+    if len(t) < 2 then
+      continue
+    end if
+    set k to t.lower()
+    if seen.getOrDefault(k, nothing) != nothing then
+      continue
+    end if
+    seen.put(k, true)
+    out.push(t)
+  end for
+  return out
+end function
+
+function evidenceReview with question, hits, retriever doing
+  # per-hit: how much of the question's content language does the document actually carry?
+  set qToks to _text.tokenize(question)
+  set reviewed to []
+  for each h in hits do
+    set body to retriever.docBody(h.id)
+    if len(body) < 20 then
+      set body to h.snippet.replace("⟦", "").replace("⟧", "")
+    end if
+    set bodyNorm to " {_text.normalizeText(body)} "
+    set hitCount to 0
+    for each t in qToks do
+      if bodyNorm.contains(" {t} ") then
+        set hitCount to hitCount plus 1
+      end if
+    end for
+    set coverage to 0.0
+    if len(qToks) > 0 then
+      set coverage to (hitCount times 1.0) / len(qToks)
+    end if
+    reviewed.push({id: h.id, title: h.title, domain: h.domain, subtitle: h.subtitle,
+      coverage: coverage, score: h.score, tokens: hitCount})
+  end for
+  return reviewed
+end function
+
+function reasoningTrace with question, analysis, subQueries, reviewed, strategy doing
+  # assemble the visible thinking trace; every line is derived from real computed data
+  set lines to []
+  set typeWord to analysis.type
+  lines.push("Question type: {typeWord} ({analysis.tokenCount} content tokens).")
+  if len(analysis.entities) > 0 then
+    set names to analysis.entities.join(", ")
+    lines.push("Focus entities: {names}.")
+  end if
+  if len(subQueries) > 1 then
+    lines.push("Decomposed into {len(subQueries)} groundable sub-questions:")
+    for each s in subQueries do
+      lines.push("  - {s}")
+    end for
+  end if
+  if len(reviewed) > 0 then
+    set best to reviewed[0]
+    lines.push("Evidence: {len(reviewed)} candidate document(s); best coverage {best.coverage} ({best.tokens}/{len(_text.tokenize(question))} question tokens in \"{best.title}\", domain {best.domain}).")
+    set strong to 0
+    for each r in reviewed do
+      if r.coverage >= 0.34 then
+        set strong to strong plus 1
+      end if
+    end for
+    if strong >= 2 then
+      lines.push("Two or more documents agree on the topic — synthesis can proceed with cross-checking.")
+    elif strong == 1 then
+      lines.push("Only one document carries the question's language — the answer will lean on it and stay cautious.")
+    else
+      lines.push("Weak coverage across the store — the honest answer is partial, and I will say so.")
+    end if
+  else
+    lines.push("No documents surfaced for the decomposition — the answer will be an honest abstention.")
+  end if
+  lines.push("Synthesis strategy: {strategy}.")
+  return lines
+end function
+
+# Astaghfirullaaha wa atoobu ilayh.

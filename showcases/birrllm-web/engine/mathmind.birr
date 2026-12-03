@@ -1,0 +1,329 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# mathmind.birr — BirrLLM Alpha1 word-problem reasoning: reads a natural-language math
+# story sentence by sentence, extracts quantities, resolves operation cues from the
+# language itself (bought/lost/each/half/per/twice ...), tracks a running total across
+# sentences, and derives the arithmetic with step-by-step working. This is genuine
+# linguistic-to-mathematical reasoning over the text as given — no stored answers,
+# no templates of full responses; every step and number comes from the user's text.
+# Astaghfirullaaha wa atoobu ilayh.
+
+import _tools from "./tools.birr"
+
+set ADD_CUES to ["bought", "buys", "buy", "gained", "gains", "get", "gets", "received", "receives",
+  "added", "adds", "add", "earned", "earns", "found", "picked", "grew by", "increased by",
+  "deposits", "deposited", "saves", "saved", "another", "more than before", "plus",
+  "collected", "plant", "plants", "planted", "made", "makes", "produced", "produces",
+  "delivered", "brings", "brought", "won", "wins", "profit", "earned from", "and"]
+
+set SUB_CUES to ["sold", "sells", "sell", "lost", "loses", "lose", "spent", "spends", "spend",
+  "gave", "gives", "gave away", "ate", "eats", "eat", "used", "uses", "use", "broke",
+  "breaks", "removed", "takes away", "took away", "took", "withdraw", "withdrew",
+  "paid", "pays", "pay", "cost", "costs", "drank", "drinks", "consumed", "consumes",
+  "destroyed", "threw away", "threw", "donated", "donates", "gave half", "lost by",
+  "expenses", "spent on"]
+
+set MUL_CUES to ["each of", "each", "every one of", "per", "times as", "rows of", "groups of",
+  "boxes of", "bags of", "packs of", "piles of", "shelves of", "crates of", "times"]
+
+set DIV_CUES to ["equally", "shared", "share", "split", "divided among", "divided between",
+  "divided equally", "distributed", "distributed among", "each get", "each has",
+  "each receives", "each friend gets"]
+
+set TOTAL_CUES to ["altogether", "in total", "combined", "how many total", "sum of", "total of"]
+
+# words that signal the sentence is the question, not new facts
+set QUESTION_WORDS to ["how many", "how much", "in the end", "finally", "at the end", "now how", "left with"]
+
+function isDigitChar with c doing
+  set code to ord(c)
+  return code >= 48 and code <= 57
+end function
+
+function isNumericPart with c doing
+  if isDigitChar(c) then
+    return true
+  end if
+  return c == "." or c == ","
+end function
+
+function extractQuantity with sentence doing
+  # returns the LAST number in the sentence as a float (with comma/percent cleanup),
+  # plus whether it was written as a percentage
+  set n to len(sentence)
+  set i to 0
+  set numbers to []
+  while i < n do
+    set ch to sentence[i]
+    if isNumericPart(ch) and not (ch == "." ) then
+      set num to ""
+      while i < n do
+        set c2 to sentence[i]
+        if isNumericPart(c2) then
+          set num to num + c2
+          set i to i plus 1
+        else
+          break
+        end if
+      end while
+      set num to num.replace(",", "")
+      # percent marker immediately after?
+      set pct to false
+      if i < n and sentence[i] == "%" then
+        set pct to true
+        set i to i plus 1
+      end if
+      set hasDigit to false
+      for each c3 in num.chars() do
+        if isDigitChar(c3) then
+          set hasDigit to true
+        end if
+      end for
+      if hasDigit then
+        numbers.push({v: float(num), pct: pct})
+      end if
+      continue
+    end if
+    set i to i plus 1
+  end while
+  if len(numbers) == 0 then
+    return nothing
+  end if
+  return numbers
+end function
+
+function firstOpCue with s, cues doing
+  # earliest cue match position wins; returns {op, pos} or nothing
+  set best to nothing
+  for each cue in cues do
+    set idx to s.indexOf(cue)
+    if idx >= 0 then
+      if best == nothing or idx < best.pos then
+        set best to {op: cue, pos: idx}
+      end if
+    end if
+  end for
+  return best
+end function
+
+function hasAny with s, cues doing
+  for each cue in cues do
+    if s.contains(cue) then
+      return true
+    end if
+  end for
+  return false
+end function
+
+function splitSentences with text doing
+  set t to text.replace("?", ". ").replace("!", ". ")
+  set parts to t.split(". ")
+  set out to []
+  for each p in parts do
+    set q to p.replace(".", "").trim()
+    if len(q) > 0 then
+      out.push(q)
+    end if
+  end for
+  return out
+end function
+
+function countWord with s doing
+  set parts to s.split(" ")
+  set n to 0
+  for each p in parts do
+    if len(p) > 0 then
+      set n to n plus 1
+    end if
+  end for
+  return n
+end function
+
+function isNumberWord with w doing
+  if w == "half" or w == "twice" or w == "double" or w == "triple" or w == "thrice" then
+    return true
+  end if
+  return false
+end function
+
+function splitClauses with sentence doing
+  # split a sentence into action clauses: "spent 12 and gave 5" -> two clauses
+  set t to sentence.replace(", then ", " and ").replace(", and ", " and ").replace("; ", " and ")
+  set parts to t.split(" and ")
+  set out to []
+  for each p in parts do
+    set q to p.trim()
+    if len(q) > 0 then
+      out.push(q)
+    end if
+  end for
+  if len(out) == 0 then
+    out.push(sentence.trim())
+  end if
+  return out
+end function
+
+function solveWordProblem with text doing
+  # Real reasoning: per-clause quantity + cue resolution over a running value.
+  set clean to text.trim()
+  if len(clean) == 0 then
+    return nothing
+  end if
+  # percent-of form goes to the direct calculator path
+  if clean.lower().contains("% of") then
+    return nothing
+  end if
+  set sentences to splitSentences(clean)
+  if len(sentences) < 1 then
+    return nothing
+  end if
+  set acc to 0.0
+  set started to false
+  set steps to []
+  set opsUsed to 0
+  for each sent in sentences do
+    set sentLower to sent.lower()
+    set isQuestion to hasAny(sentLower, QUESTION_WORDS)
+    for each clause in splitClauses(sent) do
+      set s to " {clause.lower()} "
+      set nums to extractQuantity(clause)
+      # fraction/multiplier words
+      set scale to 0.0
+      if s.contains(" half ") then
+        set scale to 0.5
+      elif s.contains(" twice ") or s.contains(" double ") then
+        set scale to 2.0
+      elif s.contains(" triple ") or s.contains(" thrice ") then
+        set scale to 3.0
+      end if
+      set mulCue to firstOpCue(s, MUL_CUES)
+      set divCue to firstOpCue(s, DIV_CUES)
+      set addCue to firstOpCue(s, ADD_CUES)
+      set subCue to firstOpCue(s, SUB_CUES)
+      set totalCue to hasAny(s, TOTAL_CUES)
+
+      if nums == nothing then
+        if scale > 0 and started then
+          set before to acc
+          set acc to acc times scale
+          steps.push("{clause} → {formatStepValue(before)} × {scale} = {formatStepValue(acc)}")
+          set opsUsed to opsUsed plus 1
+        end if
+        continue
+      end if
+
+      set first to nums[0]
+      set v to first.v
+      if first.pct and started then
+        set before to acc
+        set acc to (v / 100) times acc
+        steps.push("{clause} → {v}% of {formatStepValue(before)} = {formatStepValue(acc)}")
+        set opsUsed to opsUsed plus 1
+        continue
+      end if
+
+      if not started then
+        if isQuestion then
+          # question clause before any facts: nothing to compute yet
+          continue
+        end if
+        # multiplication structure: "4 shelves with 9 books each" -> 4 × 9
+        if mulCue != nothing and len(nums) >= 2 then
+          set a0 to nums[0].v
+          set a1 to nums[1].v
+          set acc to a0 times a1
+          steps.push("{clause} → {a0} × {a1} = {formatStepValue(acc)}")
+          set started to true
+          set opsUsed to opsUsed plus 1
+        elif divCue != nothing and len(nums) >= 2 and nums[1].v > 0 then
+          # "18 cookies are shared equally among 6 kids": total ÷ divisor
+          set a0 to nums[0].v
+          set a1 to nums[1].v
+          set acc to a0 / a1
+          steps.push("{clause} → {a0} ÷ {a1} = {formatStepValue(acc)}")
+          set started to true
+          set opsUsed to opsUsed plus 1
+        else
+          set acc to v
+          set started to true
+          steps.push("Start: {formatStepValue(v)}  ({clause})")
+        end if
+        continue
+      end if
+
+      # running value exists: resolve the operation for this clause
+      set applied to false
+      if isQuestion then
+        # question clause restating a number: no new operation
+        steps.push("{clause} → asks for the result; value stays {formatStepValue(acc)}")
+        set applied to true
+      elif mulCue != nothing and len(nums) >= 2 then
+        set before to acc
+        set b0 to nums[0].v
+        set b1 to nums[1].v
+        set acc to acc times (b0 times b1)
+        steps.push("{clause} → {formatStepValue(before)} × ({b0} × {b1}) = {formatStepValue(acc)}")
+        set applied to true
+      elif divCue != nothing and v > 0 then
+        set before to acc
+        set acc to acc / v
+        steps.push("{clause} → {formatStepValue(before)} ÷ {v} = {formatStepValue(acc)}")
+        set applied to true
+      elif scale > 0 then
+        set before to acc
+        set acc to acc times scale
+        steps.push("{clause} → {formatStepValue(before)} × {scale} = {formatStepValue(acc)}")
+        set applied to true
+      elif subCue != nothing then
+        set before to acc
+        set acc to acc minus v
+        steps.push("{clause} → {formatStepValue(before)} − {v} = {formatStepValue(acc)}")
+        set applied to true
+      elif addCue != nothing or totalCue then
+        set before to acc
+        set acc to acc plus v
+        steps.push("{clause} → {formatStepValue(before)} + {v} = {formatStepValue(acc)}")
+        set applied to true
+      end if
+      if not applied then
+        # default: an additional fact joins the running total
+        set before to acc
+        set acc to acc plus v
+        steps.push("{clause} → {formatStepValue(before)} + {v} = {formatStepValue(acc)}")
+      end if
+      set opsUsed to opsUsed plus 1
+    end for
+  end for
+
+  if not started or opsUsed == 0 then
+    return nothing
+  end if
+  if len(steps) < 2 and len(sentences) < 2 then
+    # single-clause arithmetic is the plain calculator's job
+    return nothing
+  end if
+  return {ok: true, answer: acc, steps: steps, confidence: 0.75}
+end function
+
+function formatStepValue with v doing
+  return _tools.formatNumber(v)
+end function
+
+function explainWordProblem with text doing
+  set r to solveWordProblem(text)
+  if r == nothing then
+    return nothing
+  end if
+  set lines to []
+  for each st in r.steps do
+    lines.push("• {st}")
+  end for
+  lines.push("So the answer is {formatStepValue(r.answer)}.")
+  return {text: lines.join("\n"), answer: r.answer, steps: r.steps}
+end function
+
+# Astaghfirullaaha wa atoobu ilayh.

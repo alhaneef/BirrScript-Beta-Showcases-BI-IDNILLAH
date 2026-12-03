@@ -13,6 +13,13 @@ import { BirrError, TypeError2, ArithmeticError, ZeroDivisionError, ValueError, 
 
 export interface BirrValue {} // union below
 
+/** Resource-safety cap shared by materializing operations (spec §14). */
+export const MAX_MATERIALIZED = 10_000_000;
+
+/** Containers currently being displayed/compared — cycle guards (spec §14). */
+const displayInProgress = new WeakSet<object>();
+const equalPairsInProgress = new WeakMap<object, Set<object>>();
+
 export class BirrList {
   static typeName = "List";
   constructor(public items: BirrV[] = []) {}
@@ -65,10 +72,12 @@ export class BirrRange {
   }
   get length(): bigint {
     if (this.to === null) return 0n;
+    // span is measured in the walking direction: `10 to 1` auto-downward has 10 items
+    const dist = this.to > this.from ? this.to - this.from : this.from - this.to;
+    const span = this.inclusive ? dist + 1n : dist;
+    if (span <= 0n) return 0n;
     let step = this.step;
     if (step > 0n && this.to < this.from) step = -step;
-    const span = this.inclusive ? this.to - this.from + 1n : this.to - this.from;
-    if (span <= 0n) return 0n;
     const absStep = step > 0n ? step : -step;
     return span < absStep ? 1n : (span + absStep - 1n) / absStep;
   }
@@ -412,6 +421,26 @@ export function truthy(v: BirrV): boolean {
 
 // ---- structural equality (spec 3.3) ----
 export function equals(a: BirrV, b: BirrV): boolean {
+  // cycle guard: while comparing container pair (a, b), a nested equals(a, b)
+  // is treated as equal — the cycles correspond structurally
+  if (a instanceof BirrList || a instanceof BirrMap || a instanceof BirrSet || a instanceof BirrTuple) {
+    let seen = equalPairsInProgress.get(a);
+    if (seen && seen.has(b as object)) return true;
+    if (!seen) {
+      seen = new Set();
+      equalPairsInProgress.set(a, seen);
+    }
+    seen.add(b as object);
+    try {
+      return equalsInner(a, b);
+    } finally {
+      seen.delete(b as object);
+    }
+  }
+  return equalsInner(a, b);
+}
+
+function equalsInner(a: BirrV, b: BirrV): boolean {
   if (a === null && b === null) return true;
   if (typeof a === "boolean" || typeof b === "boolean") {
     return a === b;
@@ -600,7 +629,15 @@ export function numFloorDiv(a: BirrV, b: BirrV): BirrV {
   }
   const x = asNumber(a);
   const y = asNumber(b);
-  return BigInt(Math.floor(x / y));
+  if (Number.isNaN(x) || Number.isNaN(y)) {
+    throw new ValueError("floor division with NaN is undefined");
+  }
+  if (y === 0) throw new ZeroDivisionError("floor division by zero");
+  const q = Math.floor(x / y);
+  if (!Number.isFinite(q)) {
+    throw new ValueError(`floor division result is not a finite integer (${x} // ${y})`);
+  }
+  return BigInt(q);
 }
 export function numMod(a: BirrV, b: BirrV): BirrV {
   if (typeof a === "bigint" && typeof b === "bigint") {
@@ -617,17 +654,35 @@ export function numMod(a: BirrV, b: BirrV): BirrV {
 }
 export function numPow(a: BirrV, b: BirrV): BirrV {
   if (typeof a === "bigint" && typeof b === "bigint") {
-    if (b < 0n) return Number(a) ** Number(b);
-    if (b > 1_000_000n) throw new ArithmeticError("exponent too large");
-    let result = 1n;
-    let base = a;
-    let e = b;
-    while (e > 0n) {
-      if (e & 1n) result *= base;
-      base *= base;
-      e >>= 1n;
+    if (b < 0n) {
+      if (a === 0n) throw new ZeroDivisionError("zero cannot be raised to a negative power");
+      return Number(a) ** Number(b);
     }
-    return result;
+    if (b > 1_000_000n) throw new ArithmeticError("exponent too large");
+    // resource cap: refuse results beyond ~1M bits (≈300k decimal digits) — spec §14
+    const absBase = a < 0n ? -a : a;
+    const baseBits = absBase > 1n ? BigInt(absBase.toString(2).length) : 1n;
+    if (b * baseBits > 1_000_000n) throw new ArithmeticError("exponent too large");
+    try {
+      let result = 1n;
+      let base = a;
+      let e = b;
+      while (e > 0n) {
+        if (e & 1n) result *= base;
+        base *= base;
+        e >>= 1n;
+      }
+      return result;
+    } catch (e) {
+      if (e instanceof BirrError) throw e;
+      throw new ArithmeticError(`number too large to compute power (${(e as Error).message})`);
+    }
+  }
+  if (typeof a === "number" || typeof b === "number") {
+    const fa = asNumber(a);
+    const fb = asNumber(b);
+    if ((fa === 0 || fa === -0) && fb < 0) throw new ZeroDivisionError("zero cannot be raised to a negative power");
+    return Math.pow(fa, fb);
   }
   return Math.pow(asNumber(a), asNumber(b));
 }
@@ -665,12 +720,18 @@ export function toDisplayString(v: BirrV): string {
   }
   if (v instanceof BirrDecimal) return v.toString();
   if (typeof v === "string") return v;
-  if (v instanceof BirrList) return "[" + v.items.map(toRepr).join(", ") + "]";
-  if (v instanceof BirrTuple) return "(" + v.items.map(toRepr).join(", ") + (v.items.length === 1 ? "," : "") + ")";
-  if (v instanceof BirrMap) {
-    return "{" + [...v.entries.values()].map(({ key, value }) => `${toRepr(key)}: ${toRepr(value)}`).join(", ") + "}";
+  // cycle guard: a container holding itself displays as "..." instead of recursing forever
+  if (v instanceof BirrList || v instanceof BirrTuple || v instanceof BirrMap || v instanceof BirrSet) {
+    if (displayInProgress.has(v)) {
+      return v instanceof BirrMap || v instanceof BirrSet ? "{...}" : "[...]";
+    }
+    displayInProgress.add(v);
+    try {
+      return displayContainer(v);
+    } finally {
+      displayInProgress.delete(v);
+    }
   }
-  if (v instanceof BirrSet) return "#{" + [...v.entries.values()].map(toRepr).join(", ") + "}";
   if (v instanceof BirrRange) {
     const stepPart = v.step === 1n ? "" : ` step ${v.step}`;
     if (v.to === null) return `${v.from} to end${stepPart}`;
@@ -680,16 +741,28 @@ export function toDisplayString(v: BirrV): string {
   if (v instanceof BirrClass) return `<class ${v.name}>`;
   if (v instanceof BirrObject) {
     if (v.classRef && v.classRef.isData) {
-      const parts = [...v.fields.entries()].map(([k, val]) => `${k}=${toRepr(val)}`);
-      return `${v.classRef.name}(${parts.join(", ")})`;
+      if (displayInProgress.has(v)) return `${v.classRef.name}(...)`;
+      displayInProgress.add(v);
+      try {
+        const parts = [...v.fields.entries()].map(([k, val]) => `${k}=${toRepr(val)}`);
+        return `${v.classRef.name}(${parts.join(", ")})`;
+      } finally {
+        displayInProgress.delete(v);
+      }
     }
     return `<${v.classRef?.name ?? "Object"} object>`;
   }
   // BirrErrorValue (defined in interpreter.ts) — structural check avoids a runtime import cycle
   if (v !== null && typeof v === "object" && "className" in v && "message" in v && "fields" in v) {
     const ev = v as unknown as { className: string; message: string; fields: Map<string, BirrV> };
-    const parts = [...ev.fields.entries()].map(([k, val]) => `${k}=${toRepr(val)}`);
-    return `${ev.className}(${[`"${ev.message}"`, ...parts].join(", ")})`;
+    if (displayInProgress.has(v as object)) return `${ev.className}(...)`;
+    displayInProgress.add(v as object);
+    try {
+      const parts = [...ev.fields.entries()].map(([k, val]) => `${k}=${toRepr(val)}`);
+      return `${ev.className}(${[`"${ev.message}"`, ...parts].join(", ")})`;
+    } finally {
+      displayInProgress.delete(v as object);
+    }
   }
   if (v instanceof BirrEnumValue) return `${v.enumName}.${v.memberName}`;
   if (v instanceof BirrModule) return `<module ${v.name}>`;
@@ -697,6 +770,16 @@ export function toDisplayString(v: BirrV): string {
   if (v instanceof ChannelValue) return `<Channel capacity=${v.capacity}>`;
   if (v instanceof GeneratorValue) return `<Generator>`;
   return String(v);
+}
+
+/** Render the inside of a List/Tuple/Map/Set (caller holds the cycle guard). */
+function displayContainer(v: BirrList | BirrTuple | BirrMap | BirrSet): string {
+  if (v instanceof BirrList) return "[" + v.items.map(toRepr).join(", ") + "]";
+  if (v instanceof BirrTuple) return "(" + v.items.map(toRepr).join(", ") + (v.items.length === 1 ? "," : "") + ")";
+  if (v instanceof BirrMap) {
+    return "{" + [...v.entries.values()].map(({ key, value }) => `${toRepr(key)}: ${toRepr(value)}`).join(", ") + "}";
+  }
+  return "#{" + [...v.entries.values()].map(toRepr).join(", ") + "}";
 }
 
 export function toRepr(v: BirrV): string {

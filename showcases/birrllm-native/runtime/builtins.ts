@@ -62,14 +62,26 @@ export function createGlobalBuiltins(interp: Interpreter, globals: Environment):
   def("int", (args) => {
     const v = arg(args, 0);
     if (typeof v === "bigint") return v;
-    if (typeof v === "number") return BigInt(Math.trunc(v));
+    if (typeof v === "number") {
+      if (Number.isNaN(v) || !Number.isFinite(v)) {
+        throw new ValueError(`cannot convert ${Number.isNaN(v) ? "NaN" : String(v)} to Int (only finite numbers convert cleanly)`);
+      }
+      return BigInt(Math.trunc(v));
+    }
     if (typeof v === "boolean") return v ? 1n : 0n;
     if (typeof v === "string") {
       const s = v.trim();
-      if (!/^[+-]?\d+$/.test(s)) throw new ValueError(`cannot convert '${s}' to Int`);
+      if (!/^[+-]?\d+$/.test(s)) {
+        const err = new ValueError(`cannot convert '${s}' to Int`);
+        err.withHint("Int text accepts only base-10 digits, like '42' or '-7'");
+        throw err;
+      }
       return BigInt(s);
     }
-    if (v instanceof BirrDecimal) return BigInt(Math.trunc(v.toNumber()));
+    if (v instanceof BirrDecimal) {
+      // exact truncation toward zero — no float roundtrip precision loss
+      return v.value / 10n ** BigInt(v.scale);
+    }
     throw new TypeError2(`cannot convert ${typeofValue(v)} to Int`);
   });
   def("float", (args) => {
@@ -77,9 +89,13 @@ export function createGlobalBuiltins(interp: Interpreter, globals: Environment):
     if (typeof v === "number") return v;
     if (typeof v === "bigint") return Number(v);
     if (typeof v === "string") {
-      const n = Number(v.trim());
-      if (Number.isNaN(n)) throw new ValueError(`cannot convert '${v}' to Float`);
-      return n;
+      const s = v.trim();
+      if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)) {
+        const err = new ValueError(`cannot convert '${v}' to Float`);
+        err.withHint("Float text accepts plain decimal numbers like '3.5', '-1', '2e10' or '.5'");
+        throw err;
+      }
+      return Number(s);
     }
     if (v instanceof BirrDecimal) return v.toNumber();
     if (typeof v === "boolean") return v ? 1 : 0;
@@ -160,6 +176,7 @@ export function createGlobalBuiltins(interp: Interpreter, globals: Environment):
     if (typeof a !== "bigint" || typeof b !== "bigint" || typeof step !== "bigint") {
       throw new TypeError2("range() expects Int arguments");
     }
+    if (step === 0n) throw new ValueError("range step cannot be zero");
     return new BirrRange(a, b, false, step);
   });
 
@@ -322,7 +339,11 @@ export function createGlobalBuiltins(interp: Interpreter, globals: Environment):
   def("chr", (args) => {
     const c = arg(args, 0);
     if (typeof c !== "bigint") throw new TypeError2("chr() expects an Int");
-    return String.fromCodePoint(Number(c));
+    const n = Number(c);
+    if (!Number.isInteger(n) || n < 0 || n > 0x10ffff) {
+      throw new ValueError(`chr() expects an Int in 0 to 1114111 (a Unicode code point), got ${c}`);
+    }
+    return String.fromCodePoint(n);
   });
   def("ord", (args) => {
     const s = arg(args, 0);

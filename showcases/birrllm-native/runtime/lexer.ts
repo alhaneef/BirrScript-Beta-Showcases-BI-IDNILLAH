@@ -62,8 +62,9 @@ export class Lexer {
     return this.src[this.pos + offset] ?? "";
   }
 
-  private push(type: Tok, value: string, parts: StringPart[] | null = null): void {
-    this.tokens.push({ type, value, line: this.line, column: this.col, parts });
+  private push(type: Tok, value: string, parts: StringPart[] | null = null, at?: { line: number; column: number }): void {
+    // tokens report the position where they START (error messages point at the token)
+    this.tokens.push({ type, value, line: at?.line ?? this.line, column: at?.column ?? this.col, parts });
   }
 
   private advance(n = 1): void {
@@ -110,9 +111,15 @@ export class Lexer {
 
     // block comments
     if (c === "#" && this.peek(1) === "=") {
+      const startLine = this.line;
+      const startCol = this.col;
       this.advance(2);
       while (this.pos < this.src.length && !(this.peek() === "=" && this.peek(1) === "#")) {
         this.advance();
+      }
+      if (this.pos >= this.src.length) {
+        // the rest of the file was swallowed — fail loudly instead of silently (spec §11)
+        throw new SyntaxError2("unterminated block comment '#= ... =#'").withPosition({ line: startLine, column: startCol });
       }
       this.advance(2);
       return;
@@ -163,6 +170,18 @@ export class Lexer {
     this.lexSymbol();
   }
 
+  /** Validate a \u escape's hex digits and append the decoded character (spec §2.4). */
+  private appendCodePoint(hex: string, line: number, column: number, out: (s: string) => void): void {
+    if (!/^[0-9a-fA-F]+$/.test(hex)) {
+      throw new SyntaxError2(`invalid unicode escape '\\u${hex}' — expected hexadecimal digits`).withPosition({ line, column });
+    }
+    const cp = parseInt(hex, 16);
+    if (cp > 0x10ffff) {
+      throw new SyntaxError2(`unicode escape '\\u{${hex}}' is out of range (max U+10FFFF)`).withPosition({ line, column });
+    }
+    out(String.fromCodePoint(cp));
+  }
+
   private lexString(quote: string, raw: boolean, triple: boolean): void {
     const startLine = this.line;
     const startCol = this.col;
@@ -181,13 +200,13 @@ export class Lexer {
         if (this.src.startsWith(quote + quote + quote, this.pos)) {
           this.advance(3);
           flush();
-          this.push(Tok.String, "", parts);
+          this.push(Tok.String, "", parts, { line: startLine, column: startCol });
           return;
         }
       } else if (this.peek() === quote) {
         this.advance();
         flush();
-        this.push(Tok.String, "", parts);
+        this.push(Tok.String, "", parts, { line: startLine, column: startCol });
         return;
       }
       if (this.peek() === "\n" && !triple) {
@@ -218,15 +237,18 @@ export class Lexer {
                 hex += this.peek();
                 this.advance();
               }
+              if (this.pos >= this.src.length) {
+                throw new SyntaxError2("unterminated unicode escape '\\u{' — expected '}'").withPosition({ line: startLine, column: startCol });
+              }
               this.advance(); // }
-              text += String.fromCodePoint(parseInt(hex, 16));
+              this.appendCodePoint(hex, startLine, startCol, s => (text += s));
             } else {
               let hex = "";
               for (let i = 0; i < 4; i++) {
                 hex += this.peek();
                 this.advance();
               }
-              text += String.fromCodePoint(parseInt(hex, 16));
+              this.appendCodePoint(hex, startLine, startCol, s => (text += s));
             }
             break;
           }
@@ -312,7 +334,7 @@ export class Lexer {
       if (cleaned.length === 0) {
         throw new SyntaxError2("malformed numeric literal").withPosition({ line: startLine, column: startCol });
       }
-      this.push(Tok.Int, BigInt(parseInt(cleaned, base)).toString());
+      this.push(Tok.Int, BigInt(parseInt(cleaned, base)).toString(), null, { line: startLine, column: startCol });
       return;
     }
 
@@ -342,18 +364,18 @@ export class Lexer {
     const cleaned = raw.replace(/_/g, "");
     if (this.peek() === "n" && !seenDot) {
       this.advance();
-      this.push(Tok.BigIntLit, cleaned);
+      this.push(Tok.BigIntLit, cleaned, null, { line: startLine, column: startCol });
       return;
     }
     if (this.peek() === "d" && !seenExp) {
       this.advance();
-      this.push(Tok.DecimalLit, cleaned);
+      this.push(Tok.DecimalLit, cleaned, null, { line: startLine, column: startCol });
       return;
     }
     if (seenDot || seenExp) {
-      this.push(Tok.Float, cleaned);
+      this.push(Tok.Float, cleaned, null, { line: startLine, column: startCol });
     } else {
-      this.push(Tok.Int, cleaned);
+      this.push(Tok.Int, cleaned, null, { line: startLine, column: startCol });
     }
   }
 
@@ -401,7 +423,7 @@ export class Lexer {
     // keywords are legal member names, so suppress keyword and multiword matching there
     const lastTok = this.tokens.length > 0 ? this.tokens[this.tokens.length - 1] : null;
     if (lastTok !== null && lastTok.type === Tok.Dot) {
-      this.push(Tok.Ident, word);
+      this.push(Tok.Ident, word, null, { line: startLine, column: startCol });
       return;
     }
 
@@ -414,16 +436,14 @@ export class Lexer {
         let scan = this.pos;
         while (scan < this.src.length && (this.src[scan] === " " || this.src[scan] === "\t")) scan++;
         if (this.src[scan] === "(") {
-          this.push(Tok.Ident, word);
+          this.push(Tok.Ident, word, null, { line: startLine, column: startCol });
           return;
         }
       }
-      this.push(tok, word);
+      this.push(tok, word, null, { line: startLine, column: startCol });
       return;
     }
-    this.push(Tok.Ident, word);
-    void startLine;
-    void startCol;
+    this.push(Tok.Ident, word, null, { line: startLine, column: startCol });
   }
 
   private advanceWords(n: number): void {
@@ -440,13 +460,11 @@ export class Lexer {
     const three = c + c2 + this.peek(2);
     const startLine = this.line;
     const startCol = this.col;
-    void startLine;
-    void startCol;
 
     const tryPush = (type: Tok, len: number, trackBracket = false): void => {
       const value = this.src.slice(this.pos, this.pos + len);
       this.advance(len);
-      this.push(type, value);
+      this.push(type, value, null, { line: startLine, column: startCol });
       if (trackBracket) {
         if (type === Tok.LParen || type === Tok.LBracket || type === Tok.LBrace || type === Tok.HashBrace) this.bracketDepth++;
         if (type === Tok.RParen || type === Tok.RBracket || type === Tok.RBrace) this.bracketDepth = Math.max(0, this.bracketDepth - 1);

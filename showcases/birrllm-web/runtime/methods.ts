@@ -13,7 +13,7 @@ import {
   BirrV, BirrList, BirrMap, BirrSet, BirrTuple, BirrRange, BirrFunctionValue,
   BirrObject, TaskValue, ChannelValue, GeneratorValue,
   typeofValue, equals, compareValues, mapKeyOf, toDisplayString,
-  numAdd, numSub, numMul, numDiv,
+  numAdd, numSub, numMul, numDiv, MAX_MATERIALIZED,
 } from "./values.js";
 import { ValueError, TypeError2, IndexError, KeyError, ChannelClosedError, ZeroDivisionError } from "./errors.js";
 
@@ -32,6 +32,14 @@ function big(v: BirrV, what: string): bigint {
 function fn(v: BirrV, what: string): BirrFunctionValue {
   if (v instanceof BirrFunctionValue) return v;
   throw new TypeError2(`${what} must be a function, got ${typeofValue(v)}`);
+}
+
+/** Count-like argument: must be a non-negative Int within the resource cap (spec §14). */
+function count(v: BirrV, what: string): number {
+  const n = Number(big(v, what));
+  if (n < 0) throw new ValueError(`${what} cannot be negative, got ${n}`);
+  if (n > MAX_MATERIALIZED) throw new ValueError(`${what} ${n} exceeds the safe cap of ${MAX_MATERIALIZED}`);
+  return n;
 }
 
 export function buildNativeMethods(interp: Interpreter): Map<string, Map<string, NativeMethod>> {
@@ -75,9 +83,9 @@ export function buildNativeMethods(interp: Interpreter): Map<string, Map<string,
     const i = (v as string).indexOf(toDisplayString(arg(a, 0)));
     return BigInt(i);
   });
-  reg(S, "padStart", (v, a) => (v as string).padStart(Number(big(arg(a, 0), "pad length")), (arg(a, 1) as string) || " "));
-  reg(S, "padEnd", (v, a) => (v as string).padEnd(Number(big(arg(a, 0), "pad length")), (arg(a, 1) as string) || " "));
-  reg(S, "repeat", (v, a) => (v as string).repeat(Number(big(arg(a, 0), "repeat count"))));
+  reg(S, "padStart", (v, a) => (v as string).padStart(count(arg(a, 0), "pad length"), (arg(a, 1) as string) || " "));
+  reg(S, "padEnd", (v, a) => (v as string).padEnd(count(arg(a, 0), "pad length"), (arg(a, 1) as string) || " "));
+  reg(S, "repeat", (v, a) => (v as string).repeat(count(arg(a, 0), "repeat count")));
   reg(S, "reverse", (v) => [...(v as string)].reverse().join(""));
   reg(S, "capitalize", (v) => {
     const s = v as string;
@@ -94,6 +102,17 @@ export function buildNativeMethods(interp: Interpreter): Map<string, Map<string,
   reg(S, "isEmpty", (v) => (v as string).length === 0);
   reg(S, "isBlank", (v) => (v as string).trim().length === 0);
   reg(S, "chars", (v) => new BirrList([...(v as string)]));
+  reg(S, "first", (v) => {
+    const s = v as string;
+    if (s.length === 0) throw new IndexError("first of empty string");
+    return [...s][0]!;
+  });
+  reg(S, "last", (v) => {
+    const s = v as string;
+    if (s.length === 0) throw new IndexError("last of empty string");
+    const chars = [...s];
+    return chars[chars.length - 1]!;
+  });
   reg(S, "toString", (v) => v as string);
 
   // ---------- List ----------
@@ -169,8 +188,8 @@ export function buildNativeMethods(interp: Interpreter): Map<string, Map<string,
       return [r];
     }))).then(groups => new BirrList(groups.flat()));
   });
-  reg(L, "take", (v, a) => new BirrList((v as BirrList).items.slice(0, Number(big(arg(a, 0), "take count")))));
-  reg(L, "drop", (v, a) => new BirrList((v as BirrList).items.slice(Number(big(arg(a, 0), "drop count")))));
+  reg(L, "take", (v, a) => new BirrList((v as BirrList).items.slice(0, count(arg(a, 0), "take count"))));
+  reg(L, "drop", (v, a) => new BirrList((v as BirrList).items.slice(count(arg(a, 0), "drop count"))));
   reg(L, "zip", (v, a) => {
     const other = arg(a, 0);
     if (!(other instanceof BirrList)) throw new TypeError2("zip expects a list");
@@ -190,6 +209,7 @@ export function buildNativeMethods(interp: Interpreter): Map<string, Map<string,
   });
   reg(L, "windowed", (v, a) => {
     const n = Number(big(arg(a, 0), "window size"));
+    if (n <= 0) throw new ValueError("window size must be positive");
     const l = v as BirrList;
     const out: BirrV[] = [];
     for (let i = 0; i + n <= l.items.length; i++) out.push(new BirrList(l.items.slice(i, i + n)));

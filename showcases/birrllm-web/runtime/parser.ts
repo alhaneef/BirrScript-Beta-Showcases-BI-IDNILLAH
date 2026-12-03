@@ -24,6 +24,9 @@ const COMMAND_ARG_STARTERS = new Set<Tok>([
 export class Parser {
   private toks: Token[];
   private idx = 0;
+  /** expression nesting depth — guards against pathological inputs (spec §14) */
+  private exprDepth = 0;
+  private static MAX_EXPR_DEPTH = 1000;
 
   constructor(tokens: Token[]) {
     this.toks = tokens;
@@ -1478,6 +1481,23 @@ export class Parser {
   }
 
   private parsePrimary(): A.Expr {
+    // nesting guard: deeply nested brackets/expressions must fail with a clear
+    // syntax error instead of a host stack overflow (spec §14 stress stability)
+    if (++this.exprDepth > Parser.MAX_EXPR_DEPTH) {
+      const t = this.peek();
+      this.exprDepth--;
+      throw new SyntaxError2(
+        `expression is nested too deeply (more than ${Parser.MAX_EXPR_DEPTH} levels)`,
+      ).withPosition(t);
+    }
+    try {
+      return this.parsePrimaryInner();
+    } finally {
+      this.exprDepth--;
+    }
+  }
+
+  private parsePrimaryInner(): A.Expr {
     const t = this.peek();
     const span = this.span(t);
     switch (t.type) {

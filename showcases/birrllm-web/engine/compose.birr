@@ -10,6 +10,7 @@
 # Astaghfirullaaha wa atoobu ilayh.
 
 import _tools from "./tools.birr"
+import _text from "./text.birr"
 
 set EDITION_LABELS to {
   "eng-abulalamaududi": "Maududi tafsir translation",
@@ -174,6 +175,98 @@ function composeMath with exprResult, original doing
     return "{original.trim()} = {_tools.formatNumber(v)}"
   end if
   return "I could not compute that expression: {exprResult.error}. Write it like '12 times 7', '15% of 300', or 'sqrt(144)'."
+end function
+
+# ---------------- fact-based synthesis (compose v2) ----------------
+# For knowledge questions the engine does NOT dump whole documents. It splits retrieved
+# bodies into sentences, scores each sentence against the question's own language, and
+# synthesizes a short grounded answer from the best facts — with a citation per fact.
+# Scripture is the exception: revelation must be quoted verbatim with exact references.
+
+function splitFacts with body doing
+  set t to body.replace("\n", " ")
+  set raw to t.split(". ")
+  set out to []
+  for each part in raw do
+    set p to cleanSnippet(part)
+    set p to p.replace(".", "")
+    if len(p) > 25 and len(p) < 420 then
+      out.push(p)
+    end if
+  end for
+  return out
+end function
+
+function factScore with qToks, fact doing
+  # fraction of question tokens the fact carries + length sanity
+  set norm to " {_text.normalizeText(fact)} "
+  set hits to 0
+  for each t in qToks do
+    if norm.contains(" {t} ") then
+      set hits to hits plus 1
+    end if
+  end for
+  if len(qToks) == 0 then
+    return 0.0
+  end if
+  set cov to (hits times 1.0) / len(qToks)
+  # mild penalty for very long facts
+  set pen to 0.0
+  if len(fact) > 320 then
+    set pen to 0.1
+  end if
+  return cov minus pen
+end function
+
+function composeKnowledgeFacts with question, hits, retriever doing
+  set qToks to _text.tokenize(question)
+  set cands to []
+  set cited to []
+  set seenFacts to {}
+  set usedDocs to 0
+  for each h in hits do
+    if usedDocs >= 4 then
+      break
+    end if
+    set body to retriever.docBody(h.id)
+    if len(body) < 20 then
+      set body to h.snippet.replace("⟦", "").replace("⟧", "")
+    end if
+    set facts to splitFacts(body)
+    set fi to 0
+    for each fact in facts do
+      set s to factScore(qToks, fact)
+      if s > 0.25 then
+        set key to _text.normalizeText(fact)[0 until 80]
+        if seenFacts.getOrDefault(key, nothing) == nothing then
+          seenFacts.put(key, true)
+          cands.push({text: fact, score: s plus (h.score / 100.0), title: h.title,
+            subtitle: h.subtitle, domain: h.domain})
+        end if
+      end if
+      set fi to fi plus 1
+    end for
+    set usedDocs to usedDocs plus 1
+  end for
+  set ordered to cands.sortedBy((c) -> 0 minus c.score)
+  set lines to []
+  set citations to []
+  set n to 0
+  for each c in ordered do
+    if n >= 3 then
+      break
+    end if
+    if n == 0 then
+      lines.push("{c.text}.")
+    elif n == 1 then
+      lines.push("Related: {c.text}.")
+    else
+      lines.push("Also: {c.text}.")
+    end if
+    citations.push({ref: c.title, edition: c.subtitle, domain: c.domain, title: c.title})
+    set n to n plus 1
+  end for
+  return {lines: lines, citations: citations, factCount: len(ordered)}
 end function
 
 # Astaghfirullaaha wa atoobu ilayh.

@@ -51,7 +51,18 @@
   }
 
   function renderResult(bubble, data) {
-    bubble.textContent = data.answer || "(empty answer)";
+    var think = data.thinking || [];
+    if (think.length > 0) {
+      var thinkBox = el("details", "thinking");
+      thinkBox.appendChild(el("summary", "", "Thinking (" + think.length + " steps)"));
+      var list = el("div", "think-steps");
+      for (var t = 0; t < think.length; t++) {
+        list.appendChild(el("div", "think-step", think[t]));
+      }
+      thinkBox.appendChild(list);
+      bubble.appendChild(thinkBox);
+    }
+    bubble.appendChild(el("p", "answer-text", data.answer || "(empty answer)"));
     var cites = data.citations || [];
     if (cites.length > 0) {
       var box = el("div", "citations");

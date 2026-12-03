@@ -53,8 +53,8 @@ for (const suffix of ["-wal", "-shm"]) if (fs.existsSync(OUT_FILE + suffix)) fs.
 const db = new Database(OUT_FILE, { create: true });
 db.exec("PRAGMA journal_mode = OFF");
 db.exec("PRAGMA synchronous = OFF");
-db.exec("PRAGMA cache_size = -64000"); // 64MB during build only
-db.exec("PRAGMA temp_store = MEMORY");
+db.exec("PRAGMA cache_size = -16000"); // 64MB during build only
+db.exec("PRAGMA temp_store = FILE");
 
 db.exec(`
 CREATE TABLE docs (
@@ -160,31 +160,47 @@ const benchDir = path.join(RAW_DIR, "benchmarks");
 const wikiFile = path.join(RAW_DIR, "wiki", "simplewiki-docs.jsonl");
 const wikiSubFile = path.join(RAW_DIR, "benchmarks", "wiki-simple-subset.jsonl");
 let wikiN = 0;
-if (fs.existsSync(wikiSubFile)) {
-  console.log("[wiki] ingesting rows-API subset (full articles)");
-  for (const line of fs.readFileSync(wikiSubFile, "utf8").split("\n")) {
+
+// Streaming line reader: constant memory over arbitrarily large JSONL dumps
+function* streamLines(file: string): Generator<string> {
+  const fd = fs.openSync(file, "r");
+  const buf = Buffer.alloc(8 * 1024 * 1024);
+  let carry = "";
+  let read = 0;
+  while ((read = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+    const chunk = carry + buf.toString("utf8", 0, read);
+    const parts = chunk.split("\n");
+    carry = parts.pop() ?? "";
+    for (const line of parts) yield line;
+  }
+  if (carry.length > 0) yield carry;
+  fs.closeSync(fd);
+}
+
+function ingestWikiDocs(file: string, label: string): void {
+  let lineNo = 0;
+  for (const line of streamLines(file)) {
+    lineNo++;
     if (!line || wikiN >= WIKI_MAX_DOCS) continue;
     try {
       const d = JSON.parse(line) as { title?: string; text?: string };
       if (!d?.title || !d?.text) continue;
       const body = d.text.replace(/\n+/g, " ").slice(0, WIKI_MAX_BODY);
       if (body.length < 200) continue;
-      addDoc("wiki", "wiki", d.title, "Wikipedia (Simple)", body, { title: d.title });
-      wikiN++;
-    } catch { /* skip */ }
-  }
-  count("wiki", wikiN);
-} else if (fs.existsSync(wikiFile)) {
-  console.log("[wiki] ingesting");
-  for (const line of fs.readFileSync(wikiFile, "utf8").split("\n")) {
-    if (!line || wikiN >= WIKI_MAX_DOCS) continue;
-    try {
-      const d = JSON.parse(line) as { title: string; text: string };
-      if (!d?.title || !d?.text) continue;
-      addDoc("wiki", "wiki", d.title, "Simple English Wikipedia", d.text.slice(0, WIKI_MAX_BODY), { title: d.title });
+      addDoc("wiki", "wiki", d.title, label, body, { title: d.title });
       wikiN++;
     } catch { /* skip malformed line */ }
+    if (lineNo % 50000 === 0) console.log(`[wiki] ${lineNo} lines scanned, ${wikiN} ingested`);
   }
+}
+
+if (fs.existsSync(wikiFile)) {
+  console.log("[wiki] ingesting FULL dump (streamed, constant memory)");
+  ingestWikiDocs(wikiFile, "Simple English Wikipedia");
+  count("wiki", wikiN);
+} else if (fs.existsSync(wikiSubFile)) {
+  console.log("[wiki] full dump missing — ingesting rows-API subset (full articles)");
+  ingestWikiDocs(wikiSubFile, "Wikipedia (Simple)");
   count("wiki", wikiN);
 }
 console.log(`[wiki] done: ${wikiN} docs, ${committed} total`);
@@ -308,11 +324,14 @@ if (fs.existsSync(corpusDir)) {
 }
 count("legacy", legacyN);
 
+console.log("[compile] committing transaction...");
 db.exec("COMMIT");
+console.log("[compile] committed.");
 
 // ============ finalize meta + integrity ============
 const total = db.query("SELECT COUNT(*) as c FROM docs").get() as { c: number };
 const ftsTotal = db.query("SELECT COUNT(*) as c FROM docs_fts").get() as { c: number };
+console.log(`[compile] counted: docs ${total.c}, fts ${ftsTotal.c}`);
 const setMeta = db.prepare("INSERT INTO store_meta (key, value) VALUES (?, ?)");
 setMeta.run("built_at", new Date().toISOString());
 setMeta.run("compiler", "compile-store.ts v2");
@@ -320,9 +339,6 @@ setMeta.run("compact", String(COMPACT));
 setMeta.run("total_docs", String(total.c));
 for (const [k, v] of Object.entries(counts)) setMeta.run("count:" + k, String(v));
 setMeta.run("protocol", "BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu, wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH. Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem. SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH, wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.");
-
-db.exec("PRAGMA journal_mode = DELETE");
-db.exec("VACUUM");
 db.close();
 
 console.log(`[compile] COMPLETE: ${total.c} docs, fts ${ftsTotal.c} rows`);

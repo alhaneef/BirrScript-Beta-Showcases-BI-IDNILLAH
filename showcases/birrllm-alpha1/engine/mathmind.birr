@@ -210,7 +210,7 @@ function solveWordProblem with text doing
         if scale > 0 and started then
           set before to acc
           set acc to acc times scale
-          steps.push("{clause} → {formatStepValue(before)} × {scale} = {formatStepValue(acc)}")
+          steps.push("{clause} → {formatStepValue(before)} × {formatStepValue(scale)} = {formatStepValue(acc)}")
           set opsUsed to opsUsed plus 1
         end if
         continue
@@ -221,7 +221,7 @@ function solveWordProblem with text doing
       if first.pct and started then
         set before to acc
         set acc to (v / 100) times acc
-        steps.push("{clause} → {v}% of {formatStepValue(before)} = {formatStepValue(acc)}")
+        steps.push("{clause} → {formatStepValue(v)}% of {formatStepValue(before)} = {formatStepValue(acc)}")
         set opsUsed to opsUsed plus 1
         continue
       end if
@@ -236,7 +236,7 @@ function solveWordProblem with text doing
           set a0 to nums[0].v
           set a1 to nums[1].v
           set acc to a0 times a1
-          steps.push("{clause} → {a0} × {a1} = {formatStepValue(acc)}")
+          steps.push("{clause} → {formatStepValue(a0)} × {formatStepValue(a1)} = {formatStepValue(acc)}")
           set started to true
           set opsUsed to opsUsed plus 1
         elif divCue != nothing and len(nums) >= 2 and nums[1].v > 0 then
@@ -244,7 +244,7 @@ function solveWordProblem with text doing
           set a0 to nums[0].v
           set a1 to nums[1].v
           set acc to a0 / a1
-          steps.push("{clause} → {a0} ÷ {a1} = {formatStepValue(acc)}")
+          steps.push("{clause} → {formatStepValue(a0)} ÷ {formatStepValue(a1)} = {formatStepValue(acc)}")
           set started to true
           set opsUsed to opsUsed plus 1
         else
@@ -266,17 +266,17 @@ function solveWordProblem with text doing
         set b0 to nums[0].v
         set b1 to nums[1].v
         set acc to acc times (b0 times b1)
-        steps.push("{clause} → {formatStepValue(before)} × ({b0} × {b1}) = {formatStepValue(acc)}")
+        steps.push("{clause} → {formatStepValue(before)} × ({formatStepValue(b0)} × {formatStepValue(b1)}) = {formatStepValue(acc)}")
         set applied to true
       elif divCue != nothing and v > 0 then
         set before to acc
         set acc to acc / v
-        steps.push("{clause} → {formatStepValue(before)} ÷ {v} = {formatStepValue(acc)}")
+        steps.push("{clause} → {formatStepValue(before)} ÷ {formatStepValue(v)} = {formatStepValue(acc)}")
         set applied to true
       elif scale > 0 then
         set before to acc
         set acc to acc times scale
-        steps.push("{clause} → {formatStepValue(before)} × {scale} = {formatStepValue(acc)}")
+        steps.push("{clause} → {formatStepValue(before)} × {formatStepValue(scale)} = {formatStepValue(acc)}")
         set applied to true
       elif subCue != nothing then
         set before to acc
@@ -286,14 +286,14 @@ function solveWordProblem with text doing
       elif addCue != nothing or totalCue then
         set before to acc
         set acc to acc plus v
-        steps.push("{clause} → {formatStepValue(before)} + {v} = {formatStepValue(acc)}")
+        steps.push("{clause} → {formatStepValue(before)} + {formatStepValue(v)} = {formatStepValue(acc)}")
         set applied to true
       end if
       if not applied then
         # default: an additional fact joins the running total
         set before to acc
         set acc to acc plus v
-        steps.push("{clause} → {formatStepValue(before)} + {v} = {formatStepValue(acc)}")
+        steps.push("{clause} → {formatStepValue(before)} + {formatStepValue(v)} = {formatStepValue(acc)}")
       end if
       set opsUsed to opsUsed plus 1
     end for
