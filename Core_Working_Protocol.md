@@ -28,8 +28,8 @@ BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa shar
 ## 3. GIT COMMIT PROTOCOL (ABSOLUTE)
 
 3.1. Every commit message MUST begin with the Canonical Protocol Text in full and MUST end with the Canonical Protocol Text in full. Nothing before it; nothing after it. Task summary and details go strictly BETWEEN the two occurrences.
-3.2. Commit subject line: `BismiLLAH Ar-Rahman Ar-Roheem. | <concise imperative summary of the change> | ALLAHU AKBAR.`
-3.3. Commit body: full Canonical Protocol Text, then change details, tests/build status, then full Canonical Protocol Text again as the final line.
+3.2. Commit SUBJECT line: the FULL Canonical Protocol Text (Basmallah + Shahadatyn + all Adhkar) and NOTHING ELSE — nothing before it, nothing after it. A subject starting with only Basmallah is INVALID and must be amended.
+3.3. Commit body: `Task summary: <concise imperative summary>`, then the full Canonical Protocol Text, then change details, tests/build status, then the full Canonical Protocol Text again as the final line. Nothing after it.
 3.4. ALWAYS use `bash tools/protocol-commit.sh "<summary>" "<details>"` which enforces 3.1–3.3 automatically. Never bypass it. If `tools/protocol-commit.sh` is missing, recreate it from this spec before committing anything.
 3.5. Commit after EVERY completed subtask or milestone — never wait for "everything to be done". Small, frequent, verified commits.
 3.6. Before every commit: run the build/lint/typecheck for the affected project and fix errors first. Never commit broken code.
