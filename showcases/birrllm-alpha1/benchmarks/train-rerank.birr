@@ -1,0 +1,176 @@
+# BismiLLAH Ar-Rahman Ar-Roheem. Ash-hadu an laa ilaaha illa-Llah wahdaHu laa sharika laHu,
+# wa ash-hadu anna Muhammadan 'Abduhu wa Rasooluh. Laa hawla wa laa quwwata illaa biLLAH.
+# Hasbiyallaahu laa ilaaha illaa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azeem.
+# SubhaanALLAH wa bihamdih, SubhaanALLAHil-'Azeem, AlhamduliLLAH, Laa ilaaha illa-ALLAH,
+# wa ALLAHU AKBAR, walaa hawla walaa quwwata illaa biLLAH. Astaghfirullaaha wa atoobu ilayh.
+#
+# train-rerank.birr — BirrLLM Alpha1 reranker training run. Builds features from the REAL
+# store over the REAL training questions (data/train/mcq-train.jsonl, 10.4k questions),
+# holds out 10% for evaluation, runs gradient descent (train.birr), and saves the learned
+# weights to models/rerank-weights.json. Reports baseline vs trained accuracy honestly.
+#
+# Usage:
+#   birr run benchmarks/train-rerank.birr --cap fs,sqlite
+# Astaghfirullaaha wa atoobu ilayh.
+
+import all from "../engine/birrllm.birr"
+import _train from "../engine/train.birr"
+import _rerank from "../engine/rerank.birr"
+import _json from "std/json"
+import _fs from "std/fs"
+import _env from "std/env"
+
+set baseDir to _env.get("BIRR_BASE")
+if baseDir == nothing then
+  set baseDir to "/home/z/my-project/BirrScript-Beta-Showcases-BI-IDNILLAH/showcases/birrllm-alpha1"
+end if
+set storePath to _env.get("BIRR_STORE")
+if storePath == nothing then
+  set storePath to baseDir + "/store/birr-knowledge.db"
+end if
+set trainFile to baseDir + "/data/train/mcq-train.jsonl"
+set cacheFile to baseDir + "/data/train/feature-cache.jsonl"
+set modelPath to baseDir + "/models/rerank-weights.json"
+
+print "BIRRLM ALPHA1 RERANKER TRAINING — BismiLLAH"
+print "store: {storePath}"
+set engine to new BirrLLMAlpha1(storePath)
+print "store docs: {engine.retriever.meta('total_docs')}"
+
+# ---- load train questions ----
+set questions to []
+set f to _fs.readText(trainFile).split("\n")
+for each line in f do
+  if len(line) < 5 then
+    continue
+  end if
+  try
+    set d to _json.parse(line)
+    if d.question != nothing and d.options != nothing and len(d.options) >= 2 then
+      questions.push({dataset: d.dataset, question: d.question, options: d.options, answerIndex: int(d.answerIndex)})
+    end if
+  catch e
+    continue
+  end try
+end for
+print "train questions: {len(questions)}"
+
+# ---- feature cache: features never change for a (question, option) pair ----
+set cache to {}
+set cacheNew to []
+if _fs.exists(cacheFile) then
+  set lines2 to _fs.readText(cacheFile).split("\n")
+  for each line in lines2 do
+    if len(line) < 5 then
+      continue
+    end if
+    try
+      set d2 to _json.parse(line)
+      cache.put(d2.key, {x: d2.x, y: d2.y})
+    catch e2
+      continue
+    end try
+  end for
+  print "cache loaded: {len(cache)} entries"
+else
+  print "no cache — computing features from the live store (first run)"
+end if
+
+# ---- build examples ----
+set examples to []
+set computed to 0
+set qIdx to 0
+for each qd in questions do
+  set qp to _rerank.queryPartFor(qd.question)
+  set groupId to "{qd.dataset}|{qd.question[0 until 60]}"
+  set j to 0
+  for each optText in qd.options do
+    set key to "{groupId}|{optText[0 until 40]}|{j}"
+    set rec to cache.getOrDefault(key, nothing)
+    if rec == nothing then
+      set fr to _rerank.optionFtsRows(engine.retriever, qp.part, optText, nothing)
+      set feats to _rerank.optionFeatures(qp.toks, optText, fr.rows)
+      set echo to _rerank.optionEcho(qd.question, optText)
+      set feats[7] to echo
+      set y to 0
+      if j == qd.answerIndex then
+        set y to 1
+      end if
+      set rec to {x: feats, y: y}
+      cache.put(key, rec)
+      cacheNew.push({key: key, x: feats, y: y})
+      set computed to computed plus 1
+    end if
+    examples.push({x: rec.x, y: rec.y, groupId: groupId})
+    set j to j plus 1
+  end for
+  set qIdx to qIdx plus 1
+  if qIdx mod 500 == 0 then
+    print "  features: {qIdx}/{len(questions)} questions, {computed} computed fresh"
+  end if
+end for
+if len(cacheNew) > 0 then
+  set outLines to []
+  for each c in cacheNew do
+    outLines.push(_json.stringify(c, false))
+  end for
+  set mode to "w"
+  if _fs.exists(cacheFile) then
+    set prev to _fs.readText(cacheFile)
+    _fs.writeText(cacheFile, prev + outLines.join("\n") + "\n")
+  else
+    _fs.writeText(cacheFile, outLines.join("\n") + "\n")
+  end if
+  print "cache saved: +{len(cacheNew)} fresh entries"
+end if
+print "examples built: {len(examples)}"
+
+# ---- 90/10 question-level split ----
+set trainEx to []
+set evalEx to []
+set order to _train.shuffleOrder(len(questions), 777001)
+set evalCount to int(len(questions) / 10)
+set evalSet to {}
+set k to 0
+while k < evalCount do
+  evalSet.put("{order[k]}", true)
+  set k to k plus 1
+end for
+set qIdx2 to 0
+for each qd in questions do
+  set isEval to evalSet.getOrDefault("{qIdx2}", nothing) != nothing
+  set groupId to "{qd.dataset}|{qd.question[0 until 60]}"
+  set j2 to 0
+  for each optText in qd.options do
+    set key to "{groupId}|{optText[0 until 40]}|{j2}"
+    set rec to cache.getOrDefault(key, nothing)
+    if rec != nothing then
+      if isEval then
+        evalEx.push({x: rec.x, y: rec.y, groupId: groupId})
+      else
+        trainEx.push({x: rec.x, y: rec.y, groupId: groupId})
+      end if
+    end if
+    set j2 to j2 plus 1
+  end for
+  set qIdx2 to qIdx2 plus 1
+end for
+print "split: train={len(trainEx)} options, eval={len(evalEx)} options"
+
+# ---- baseline (hand-initialized heuristic weights) ----
+set baseline to _rerank.defaultModel()
+set baselineAcc to _train.optionAccuracy(baseline, evalEx)
+print "baseline option-accuracy on held-out: {baselineAcc times 100}%"
+
+# ---- gradient descent ----
+print "training (SGD, 14 epochs, lr 0.35, l2 0.0002)..."
+set model to _train.trainLogistic(trainEx, {epochs: 14, lr: 0.35, l2: 0.0002, seed: 777001,
+  evalExamples: evalEx, meta: "rerank-v1; datasets=obqa,csqa,mmlu-aux,sciq; questions={len(questions)}"})
+print "train option-accuracy: {model.trainOptionAcc times 100}%"
+print "held-out option-accuracy: {model.evalOptionAcc times 100}% (vs baseline {baselineAcc times 100}%)"
+
+# ---- save ----
+_fs.writeText(modelPath, _json.stringify(model, true))
+print "model saved: {modelPath}"
+engine.close()
+print "TRAINING COMPLETE — AlhamduliLLAH"
