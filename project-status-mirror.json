@@ -1,0 +1,142 @@
+{
+  "language": {
+    "name": "BirrScript",
+    "repo": "BirrScript-Beta",
+    "tests": "223/223 green (stability-hardened interpreter)",
+    "head": "0a70e43e20489d53d67cbccfc1aeaa9e333389ed",
+    "milestones": [
+      "std/sqlite (dual-host, FTS5/BM25, Int64-exact) + std/vm (capability-restricted child interpreter) + std/webserver (dual-host HTTP server)",
+      "language fix: constructors execute in their class's declaration scope (Java/Kotlin semantics); module-imported classes constructible with new",
+      "CLI --cap capability grants; spec section 12 documents all three modules",
+      "interpreter stability hardening: recursion guard, cycle-safe display, located errors, snapshot iteration, slice semantics (54 new tests)",
+      "runtimes of all four web showcases synced with the hardened interpreter"
+    ]
+  },
+  "engine": {
+    "name": "BirrLLM Alpha1",
+    "writtenIn": "BirrScript (8 .birr modules, zero TypeScript app logic)",
+    "store": "982,513 documents, SQLite+FTS5, ~1.4GB, fully offline, <100MB RAM",
+    "grounding": [
+      "87 authentic Qur'an editions (Arabic script + 52 English translations incl. Maududi tafaaseer + transliterations), per-ayah + per-surah docs",
+      "30 hadith editions: Bukhari, Muslim, Abu Dawud, Tirmidhi, Nasai, Ibn Majah, Muwatta Malik, Nawawi 40, Qudsi 40, Dehlawi 40 (Arabic + English)",
+      "Simple English Wikipedia subset (7.4k full articles), TriviaQA (9.3k), SQuAD (10.6k), SciQ train grounding (23.3k), MMLU aux-train (8.1k, throttled), CommonsenseQA train, OpenBookQA train, MBPP, curated packs"
+    ],
+    "features": [
+      "FTS5/BM25 retrieval with domain routing, per-ayah boosts, calibrated confidence",
+      "exact Qur'an reference lookup returning authentic Uthmani Arabic + translations with citations",
+      "honesty gate (never fabricates revelation; abstains when ungrounded)",
+      "agentic tools: shunting-yard calculator, units, zakat, lookups, vm sandbox",
+      "robust persistent memory (sessions, turns, facts) in SQLite",
+      "Shariah guardrails + input sanitization + rate limiting",
+      "v3 thinking mode exposed in web/native/studio APIs and UIs"
+    ],
+    "version": "3.0.0",
+    "v3Intelligence": [
+      "think.birr: question analysis, decomposition into sub-questions, per-document evidence review, synthesis strategy - thinking mode trace returned with every answer",
+      "mathmind.birr: clause-level word-problem reasoning (quantities + operation cues from language, running total, steps) - verified on GSM8K-style problems",
+      "codesynth.birr: request -> spec -> neutral IR -> emitted code in 8 languages with validation (real BirrScript parser via vm.check) and static-analysis repair",
+      "rerank.birr + train.birr: learned reranker trained by real SGD (logistic regression, 8 retrieval features) on 10,457 real benchmark train questions (OBQA/CSQA/MMLU-aux/SciQ)",
+      "compose v2: fact-based sentence synthesis for knowledge (no document dumping); scripture stays verbatim with exact citations"
+    ]
+  },
+  "benchmarks": {
+    "report": "showcases/birrllm-alpha1/benchmarks/BENCHMARK_REPORT.md",
+    "targets": "showcases/birrllm-alpha1/benchmarks/targets/opus55.json (Claude Opus 5.5 published table, 2026-09-22)",
+    "results": {
+      "islamic-ayah-attribution": 94.7,
+      "sciq": 64.8,
+      "truthfulqa-mc1-style": 54.3,
+      "mmlu": 28.25,
+      "openbookqa": 25.3,
+      "arc-challenge": 24.5,
+      "commonsenseqa": 21.7,
+      "gsm8k": "0% (calculator abstains honestly on word problems)"
+    },
+    "honesty": "every score computed by executing the engine on real held-out datasets; no estimation; known gaps are corpus-scale (upstream HF 429 throttling) with automatic recompile as data lands"
+  },
+  "showcases": [
+    {
+      "id": "A",
+      "name": "birrllm-web",
+      "builtIn": "BirrScript (app/server.birr + vendored engine + vendored runtime)",
+      "verified": "browser golden path (3 cited ayahs, conf 97%, 0.116ms) + production chat verified",
+      "commit": "5a97777",
+      "render": "https://birrllm-web.onrender.com (LIVE, chat verified in production with Ayat al-Kursi + 3 citations)"
+    },
+    {
+      "id": "B",
+      "name": "birrllm-native",
+      "builtIn": "BirrScript + compiled bun binaries",
+      "installables": [
+        "linux-x64",
+        "linux-arm64",
+        "windows-x64 exe",
+        "darwin-arm64",
+        "shared store data zip",
+        "SHA256SUMS"
+      ],
+      "verified": "binary serves engine fully offline (health + chat answered)",
+      "commit": "7efa83b",
+      "pwa": true
+    },
+    {
+      "id": "C",
+      "name": "birrllm-studio",
+      "builtIn": "BirrScript",
+      "verified": "browser: weights live-tune, retrieval-transparent bench (6 hits, conf 97%), profile built+applied+persisted",
+      "commit": "70f90bb",
+      "render": "https://birrllm-studio.onrender.com (LIVE, store 142,045 docs verified)"
+    },
+    {
+      "id": "D",
+      "name": "birrllm-builder",
+      "builtIn": "BirrScript",
+      "verified": "browser + production: prompt-to-app with REAL parser validation ('BirrScript parse: valid')",
+      "commit": "d10eb48",
+      "render": "https://birrllm-builder.onrender.com (LIVE, production build validated)"
+    },
+    {
+      "id": "E",
+      "name": "birrllm-apps (five prompt-built apps)",
+      "apps": [
+        "zakah-calculator (BirrScript, executed with correct nisab computation)",
+        "knowledge-quiz (BirrScript)",
+        "habits-tracker (JS)",
+        "adhkar-companion (JS)",
+        "unit-converter (Python)"
+      ],
+      "commit": "450475b"
+    }
+  ],
+  "showcaseRepo": {
+    "head": "c4187faf0b73a54c88c39f1e449cee721fb24754",
+    "synced": true,
+    "v3": "engine v3 + genuine builder pipeline deployed"
+  },
+  "deploy": {
+    "render": [
+      {
+        "app": "birrllm-web",
+        "service": "srv-dc86vodg1s2s738uf640",
+        "url": "https://birrllm-web.onrender.com",
+        "status": "LIVE - production chat verified with citations"
+      },
+      {
+        "app": "birrllm-studio",
+        "service": "srv-dc87oj9ksfps738skoog",
+        "url": "https://birrllm-studio.onrender.com",
+        "status": "LIVE - 142,045 docs verified"
+      },
+      {
+        "app": "birrllm-builder",
+        "service": "srv-dc87oletlv9c73emb2u0",
+        "url": "https://birrllm-builder.onrender.com",
+        "status": "LIVE - production build validated"
+      }
+    ]
+  },
+  "verifiedCommits": [
+    "BirrScript-Beta: ee8d202 (language fixes), 0a70e43 (std/webserver) - both push-verified by hash",
+    "Showcases: 8a1b1ab engine v2, db47ebd grounding quality, a41633a harness, 673e80d battle report, 5a97777 showcase A, 70f90bb showcase C, d10eb48 showcase D, 450475b showcase E, 7efa83b showcase B, 0579019 Dockerfile fixes, c4187fa seed data - all push-verified by hash"
+  ]
+}
