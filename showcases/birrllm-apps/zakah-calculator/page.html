@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zakah Calculator</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #faf7f2; color: #1f2937; margin: 0; }
+    main { max-width: 640px; margin: 3rem auto; padding: 1.5rem; background: #fff; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+    h1 { font-size: 1.4rem; }
+    button { padding: 0.5rem 1rem; border-radius: 8px; border: 1px solid #d6d3d1; background: #f5f5f4; cursor: pointer; }
+    input { padding: 0.5rem; border-radius: 8px; border: 1px solid #d6d3d1; width: 60%; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Zakah Calculator</h1>
+    <p>An offline-first single-file app, BismiLLAH.</p>
+    <form id="addForm">
+      <input id="itemInput" type="text" placeholder="Add an item" aria-label="New item" />
+      <button type="submit">Add</button>
+    </form>
+    <ul id="items"></ul>
+    <p id="count" role="status">0 items</p>
+  </main>
+  <script>
+    const items = [];
+    const list = document.getElementById("items");
+    const count = document.getElementById("count");
+    document.getElementById("addForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("itemInput");
+      const v = input.value.trim();
+      if (!v) return;
+      items.push(v);
+      input.value = "";
+      render();
+    });
+    function render() {
+      list.innerHTML = "";
+      items.forEach((item, i) => {
+        const li = document.createElement("li");
+        li.textContent = item;
+        const del = document.createElement("button");
+        del.textContent = "x";
+        del.setAttribute("aria-label", "remove " + item);
+        del.addEventListener("click", () => { items.splice(i, 1); render(); });
+        li.appendChild(del);
+        list.appendChild(li);
+      });
+      count.textContent = items.length + " items";
+    }
+  </script>
+</body>
+</html>

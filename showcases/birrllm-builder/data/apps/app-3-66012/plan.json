@@ -1,0 +1,14 @@
+{
+  "id": "app-3-66012",
+  "prompt": "Build an Islamic knowledge quiz app that asks questions and checks answers",
+  "language": "javascript",
+  "kind": "quiz",
+  "title": "Knowledge Quiz",
+  "validation": "javascript structure checks: pass (offline, balanced and well-formed)",
+  "synthesis": {
+    "pattern": "javascript",
+    "confidence": 0.9,
+    "validated": true
+  },
+  "guidance": "Task understood: app in birrscript — Knowledge quiz engine (\"The user wants to build: Build an Islamic knowledge quiz app that asks questions and checks answers. What should this app include?\").\nPlan: executes the requested app logic directly.\n```birrscript\nfunction runQuiz doing\n  set questions to [[\"How many surahs are in the Quran?\", \"114\"], [\"Which surah is called the heart of the Quran?\", \"Ya"
+}

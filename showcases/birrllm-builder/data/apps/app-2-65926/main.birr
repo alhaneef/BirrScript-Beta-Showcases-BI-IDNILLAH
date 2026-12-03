@@ -1,0 +1,11 @@
+function meZakahCalculator with wealth, goldPricePerGram doing
+  set nisab to 85 * goldPricePerGram
+  if wealth < nisab then
+    return 0
+  end if
+  set due to wealth * 2.5 / 100
+  return due
+end function
+
+# demo invocation
+print(str(meZakahCalculator(10000, 80)))

@@ -1,9 +1,0 @@
-{
-  "id": "app-2-65571",
-  "prompt": "Build me a zakah calculator for my savings",
-  "language": "birrscript",
-  "kind": "zakat",
-  "title": "Zakah Calculator",
-  "validation": "BirrScript parse: valid ✓",
-  "guidance": "I could not ground this answer confidently in my knowledge sources, so I will not invent details. Here is what is closest in my sources, and I clearly mark it as incomplete.\n\nI have no grounded snippet for that task in my coding sources yet. Describe the inputs and outputs and I will try the BirrScript/Python pattern I do know, honestly marked as unverified."
-}

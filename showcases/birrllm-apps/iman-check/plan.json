@@ -1,0 +1,14 @@
+{
+  "id": "app-7-66535",
+  "prompt": "Build an iman checker app with reminders about tawheed and shirk",
+  "language": "birrscript",
+  "kind": "starter",
+  "title": "Custom App",
+  "validation": "BirrScript parse: valid (real parser)",
+  "synthesis": {
+    "pattern": "birrscript",
+    "confidence": 0.6,
+    "validated": true
+  },
+  "guidance": "I am only partially grounded on this; please verify what follows against the cited sources.\n\nTask understood: app in birrscript — Reasoned scaffold for: The user wants to build: Build an iman checker app with reminders about tawheed and shirk. What should this app include? (\"The user wants to build: Build an iman checker app with reminders about tawheed and shirk. What should this app include?\").\n"
+}

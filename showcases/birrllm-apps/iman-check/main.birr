@@ -1,0 +1,5 @@
+function imanCheckerApp with input doing
+  # scaffold derived from the request; fill in the domain rule where marked
+  set result to nothing
+  return result
+end function

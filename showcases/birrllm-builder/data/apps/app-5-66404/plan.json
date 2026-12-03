@@ -1,0 +1,14 @@
+{
+  "id": "app-5-66404",
+  "prompt": "Build a daily adhkar companion app with morning dhikr counting",
+  "language": "javascript",
+  "kind": "adhkar",
+  "title": "Daily Adhkar Companion",
+  "validation": "javascript structure checks: pass (offline, balanced and well-formed)",
+  "synthesis": {
+    "pattern": "javascript",
+    "confidence": 0.9,
+    "validated": true
+  },
+  "guidance": "Task understood: app in birrscript — Adhkar companion (counter) (\"The user wants to build: Build a daily adhkar companion app with morning dhikr counting. What should this app include?\").\nPlan: executes the requested app logic directly.\n```birrscript\nset ADHKAR to [[\"SubhaanALLAH\", 33], [\"AlhamduliLLAH\", 33], [\"ALLAHU AKBAR\", 34]]\n\nfunction morningAdhkar doing\n  set total to 0\n  for each pair in A"
+}

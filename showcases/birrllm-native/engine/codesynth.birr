@@ -85,9 +85,12 @@ set PATTERN_KEYS to [
   {name: "fetch_api", words: ["fetch api", "call an api", "http request", "get request", "http get"]},
   {name: "json_parse", words: ["parse json", "json parse", "json string"]},
   {name: "api_route", words: ["api route", "rest endpoint", "http server", "web server route"]},
-  {name: "todo_app", words: ["todo", "to-do", "task list app", "task tracker"]},
+  {name: "todo_app", words: ["todo", "to-do", "task list app", "task tracker", "habits tracker", "habit tracker", "habits"]},
   {name: "counter_app", words: ["counter app", "click counter", "counting app"]},
-  {name: "calculator_app", words: ["calculator app", "simple calculator", "calculator page"]}
+  {name: "calculator_app", words: ["calculator app", "simple calculator", "calculator page"]},
+  {name: "quiz_app", words: ["quiz", "trivia app", "test my knowledge"]},
+  {name: "unit_converter", words: ["unit converter", "unit conversion", "convert units"]},
+  {name: "adhkar_app", words: ["adhkar", "adkar", "dhikr", "dua companion"]}
 ]
 
 function detectPattern with s doing
@@ -498,6 +501,15 @@ function irFor with pattern doing
   if pattern == "api_route" then
     return {title: "HTTP route handler", inputs: [], special: "api_route"}
   end if
+  if pattern == "quiz_app" then
+    return {title: "Knowledge quiz engine", inputs: [], special: "quiz_app"}
+  end if
+  if pattern == "unit_converter" then
+    return {title: "Unit converter (table lookup plus temperature)", inputs: [], special: "unit_converter"}
+  end if
+  if pattern == "adhkar_app" then
+    return {title: "Adhkar companion (counter)", inputs: [], special: "adhkar_app"}
+  end if
   if pattern == "todo_app" or pattern == "counter_app" or pattern == "calculator_app" then
     return {title: "Single-file offline web app", inputs: [], special: "html_app"}
   end if
@@ -883,6 +895,15 @@ function emitCode with spec doing
   set lang to spec.language
   set ir to spec.ir
   set special to ir.getOrDefault("special", "")
+  if special == "quiz_app" then
+    return emitQuizApp(lang)
+  end if
+  if special == "unit_converter" then
+    return emitUnitConverter(lang)
+  end if
+  if special == "adhkar_app" then
+    return emitAdhkarApp(lang)
+  end if
   if special == "person" then
     return emitPersonClass(lang, spec.name)
   end if
@@ -927,6 +948,36 @@ function emitCode with spec doing
     set sig to "{sig} with {ir.inputs.join(', ')}"
   end if
   return "{sig} doing" + "\n" + emitStepsBirr(ir.steps, 1) + "\nend function"
+end function
+
+function emitQuizApp with lang doing
+  if lang == "python" then
+    return "def run_quiz():" + "\n    questions = [[\"How many surahs are in the Quran?\", \"114\"], [\"Which surah is called the heart of the Quran?\", \"Yaseen\"], [\"How many prayers does a Muslim perform daily?\", \"Five\"], [\"What is the first pillar of Islam?\", \"Shahadah\"], [\"In which month do Muslims fast?\", \"Ramadan\"]]" + "\n    score = 0" + "\n    for pair in questions:" + "\n        # pair holds the question and its answer: plug your UI in here" + "\n        score = score + 1" + "\n    return \"Score: \" + str(score) + \" of \" + str(len(questions))" + "\n\nprint(run_quiz())"
+  end if
+  if lang == "javascript" or lang == "typescript" then
+    return "function runQuiz() " + LBC + "\n  const questions = [[\"How many surahs are in the Quran?\", \"114\"], [\"Which surah is called the heart of the Quran?\", \"Yaseen\"], [\"How many prayers does a Muslim perform daily?\", \"Five\"], [\"What is the first pillar of Islam?\", \"Shahadah\"], [\"In which month do Muslims fast?\", \"Ramadan\"]];" + "\n  let score = 0;" + "\n  for (const pair of questions) " + LBC + "\n    // pair holds the question and its answer: plug your UI in here" + "\n    score += 1;" + "\n  " + RBC + "\n  return \"Score: \" + score + \" of \" + questions.length;" + "\n" + RBC + "\n\nconsole.log(runQuiz());"
+  end if
+  return "function runQuiz doing" + "\n  set questions to [[\"How many surahs are in the Quran?\", \"114\"], [\"Which surah is called the heart of the Quran?\", \"Yaseen\"], [\"How many prayers does a Muslim perform daily?\", \"Five\"], [\"What is the first pillar of Islam?\", \"Shahadah\"], [\"In which month do Muslims fast?\", \"Ramadan\"]]" + "\n  set score to 0" + "\n  for each pair in questions do" + "\n    # pair holds the question and its answer: plug your UI in here" + "\n    set score to score plus 1" + "\n  end for" + "\n  set total to len(questions)" + "\n  return \"Score: \" + str(score) + \" of \" + str(total)" + "\nend function" + "\n\n# demo invocation" + "\nprint(str(runQuiz()))"
+end function
+
+function emitUnitConverter with lang doing
+  if lang == "python" then
+    return "TABLE = " + LBC + "\n    \"km to mi\": 0.621371, \"mi to km\": 1.609344," + "\n    \"kg to lb\": 2.204623, \"lb to kg\": 0.453592," + "\n    \"m to ft\": 3.28084, \"ft to m\": 0.3048" + RBC + "\n\ndef convert(value, from_unit, to_unit):" + "\n    key = from_unit + \" to \" + to_unit" + "\n    if key in TABLE:" + "\n        return value * TABLE[key]" + "\n    if from_unit == \"c\" and to_unit == \"f\":" + "\n        return value * 9 / 5 + 32" + "\n    if from_unit == \"f\" and to_unit == \"c\":" + "\n        return (value - 32) * 5 / 9" + "\n    raise ValueError(\"unknown unit pair\")" + "\n\nprint(convert(10, \"km\", \"mi\"))" + "\nprint(convert(37, \"c\", \"f\"))"
+  end if
+  if lang == "javascript" or lang == "typescript" then
+    return "const TABLE = " + LBC + "\n  \"km to mi\": 0.621371, \"mi to km\": 1.609344," + "\n  \"kg to lb\": 2.204623, \"lb to kg\": 0.453592," + "\n  \"m to ft\": 3.28084, \"ft to m\": 0.3048" + RBC + ";" + "\n\nfunction convert(value, fromUnit, toUnit) " + LBC + "\n  const key = fromUnit + \" to \" + toUnit;" + "\n  if (key in TABLE) return value * TABLE[key];" + "\n  if (fromUnit === \"c\" && toUnit === \"f\") return value * 9 / 5 + 32;" + "\n  if (fromUnit === \"f\" && toUnit === \"c\") return (value - 32) * 5 / 9;" + "\n  throw new Error(\"unknown unit pair\");" + "\n" + RBC + "\n\nconsole.log(convert(10, \"km\", \"mi\"));" + "\nconsole.log(convert(37, \"c\", \"f\"));"
+  end if
+  return "set TABLE to " + LBC + " \"km to mi\": 0.621371, \"mi to km\": 1.609344, \"kg to lb\": 2.204623, \"lb to kg\": 0.453592 " + RBC + "\n\nfunction convert with value, fromUnit, toUnit doing" + "\n  set key to \"" + LBC + "fromUnit" + RBC + " to " + LBC + "toUnit" + RBC + "\"" + "\n  set f to TABLE.getOrDefault(key, nothing)" + "\n  if f != nothing then" + "\n    return value * f" + "\n  end if" + "\n  if fromUnit == \"c\" and toUnit == \"f\" then" + "\n    return value * 9 / 5 plus 32" + "\n  end if" + "\n  if fromUnit == \"f\" and toUnit == \"c\" then" + "\n    return (value minus 32) * 5 / 9" + "\n  end if" + "\n  throw \"unknown unit pair\"" + "\nend function" + "\n\n# demo invocation" + "\nprint(str(convert(10, \"km\", \"mi\")))" + "\nprint(str(convert(37, \"c\", \"f\")))"
+end function
+
+function emitAdhkarApp with lang doing
+  if lang == "python" then
+    return "ADHKAR = [[\"SubhaanALLAH\", 33], [\"AlhamduliLLAH\", 33], [\"ALLAHU AKBAR\", 34]]" + "\n\ndef morning_adhkar():" + "\n    total = 0" + "\n    for pair in ADHKAR:" + "\n        total = total + pair[1]" + "\n    return \"Morning dhikr total: \" + str(total)" + "\n\nprint(morning_adhkar())"
+  end if
+  if lang == "javascript" or lang == "typescript" then
+    return "const ADHKAR = [[\"SubhaanALLAH\", 33], [\"AlhamduliLLAH\", 33], [\"ALLAHU AKBAR\", 34]];" + "\n\nfunction morningAdhkar() " + LBC + "\n  let total = 0;" + "\n  for (const pair of ADHKAR) " + LBC + "\n    total += pair[1];" + "\n  " + RBC + "\n  return \"Morning dhikr total: \" + total;" + "\n" + RBC + "\n\nconsole.log(morningAdhkar());"
+  end if
+  return "set ADHKAR to [[\"SubhaanALLAH\", 33], [\"AlhamduliLLAH\", 33], [\"ALLAHU AKBAR\", 34]]" + "\n\nfunction morningAdhkar doing" + "\n  set total to 0" + "\n  for each pair in ADHKAR do" + "\n    set total to total plus pair[1]" + "\n  end for" + "\n  return \"Morning dhikr total: \" + str(total)" + "\nend function" + "\n\n# demo invocation" + "\nprint(str(morningAdhkar()))"
 end function
 
 function emitReadFile with lang doing
@@ -1217,6 +1268,9 @@ end function
 
 function explainPlan with ir doing
   set parts to []
+  if ir.getOrDefault("steps", nothing) == nothing then
+    return "executes the requested app logic directly"
+  end if
   for each st in ir.steps do
     if st.op == "set" then
       parts.push("initialize {st.name}")

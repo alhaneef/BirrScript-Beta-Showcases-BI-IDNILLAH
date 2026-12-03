@@ -1,0 +1,14 @@
+{
+  "id": "app-2-65926",
+  "prompt": "Build me a zakah calculator app that computes zakat due on wealth above the nisab",
+  "language": "birrscript",
+  "kind": "zakat",
+  "title": "Zakah Calculator",
+  "validation": "BirrScript parse: valid (real parser)",
+  "synthesis": {
+    "pattern": "birrscript",
+    "confidence": 0.9,
+    "validated": true
+  },
+  "guidance": "Task understood: app in birrscript — Zakat calculation (2.5 percent above nisab) (\"The user wants to build: Build me a zakah calculator app that computes zakat due on wealth above the nisab. What should this app include?\").\nPlan: initialize nisab, then branch on wealth < nisab, then initialize due, then return due.\n```birrscript\nfunction userWantsMe with wealth, goldPricePerGram doing\n  set nisab "
+}

@@ -60,6 +60,53 @@ function looksMath with s doing
   return containsAny(s, MATH_WORDS)
 end function
 
+function countNumberGroups with s doing
+  set n to 0
+  set inNum to false
+  for each ch in s.chars() do
+    if ord(ch) >= 48 and ord(ch) <= 57 then
+      if not inNum then
+        set n to n plus 1
+        set inNum to true
+      end if
+    else
+      set inNum to false
+    end if
+  end for
+  return n
+end function
+
+set WP_TOPIC_BAN to ["quran", "koran", "surah", "ayah", "verse", "revelation", "hadith", "hadeeth", "sunnah",
+  "bukhari", "muslim", "tirmidhi", "nasai", "code", "coding", "program", "function", "javascript",
+  "python", "kotlin", "birrscript", "app", "api", "html", "css", "sql", "algorithm", "class", "server"]
+
+function looksWordProblem with s doing
+  # narrative math: multiple quantities + an answer request + operation language,
+  # and no faith/code topic that would make it a knowledge question instead
+  if not (s.contains("how many") or s.contains("how much") or s.contains("left with")) then
+    return false
+  end if
+  if countNumberGroups(s) < 2 then
+    return false
+  end if
+  # token-boundary topic guard: whole tokens only (substring "app" must not match "apples")
+  for each tok in _text.tokenize(s) do
+    if WP_TOPIC_BAN contains tok then
+      return false
+    end if
+  end for
+  # operation language must be present somewhere
+  if containsAny(s, ADD_CUES_FOR_WP) or containsAny(s, SUB_CUES_FOR_WP) or containsAny(s, MUL_CUES_FOR_WP) or containsAny(s, DIV_CUES_FOR_WP) then
+    return true
+  end if
+  return false
+end function
+
+set ADD_CUES_FOR_WP to ["bought", "buys", "gained", "gets", "received", "added", "earned", "found", "more", "plus", "gives", "gave him", "and"]
+set SUB_CUES_FOR_WP to ["sold", "lost", "spent", "gave", "ate", "used", "broke", "took", "paid", "cost", "drank", "left"]
+set MUL_CUES_FOR_WP to ["each", "every", "per", "times"]
+set DIV_CUES_FOR_WP to ["equally", "shared", "split", "divided", "distribute"]
+
 function classify with rawQuery doing
   set s to " {rawQuery.lower()} "
   set out to {kind: "chat", domains: nothing, confidence: 0.5}
@@ -88,6 +135,10 @@ function classify with rawQuery doing
   set refQuran to false
   if s contains "quran" and (s contains ":" or (s contains "surah") or (s contains "ayah")) then
     set refQuran to true
+  end if
+
+  if looksWordProblem(s) then
+    return {kind: "math", domains: nothing, confidence: 0.88}
   end if
 
   if looksMath(s) and cN == 0 then

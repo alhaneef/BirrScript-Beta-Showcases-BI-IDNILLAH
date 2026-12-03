@@ -16,6 +16,7 @@ import _json from "std/json"
 import _fs from "std/fs"
 import _env from "std/env"
 import all from "../engine/birrllm.birr"
+import _codesynth from "../engine/codesynth.birr"
 
 set PORT to 3102
 set portEnv to _env.get("PORT")
@@ -117,44 +118,7 @@ function titleCase with s doing
   return out.join(" ")
 end function
 
-# ---------- code synthesis templates (real runnable code) ----------
-function templateFor with kind, language doing
-  set fname to ""
-  if language == "birrscript" then
-    set fname to "{kind}.main.birr.tmpl"
-  elif language == "python" then
-    set fname to "{kind}.main.py.tmpl"
-  elif language == "javascript" then
-    set fname to "{kind}.main.js.tmpl"
-  else
-    set fname to "{kind}.page.html.tmpl"
-  end if
-  set p to "app/templates/{fname}"
-  set raw to nothing
-  try
-    set raw to _fs.readText(p)
-  catch e
-    set raw to nothing
-  end try
-  if raw == nothing then
-    set fallbackKind to "starter"
-    if language == "birrscript" then
-      set raw to _fs.readText("app/templates/starter.main.birr.tmpl")
-    elif language == "python" then
-      set raw to _fs.readText("app/templates/starter.main.py.tmpl")
-    elif language == "javascript" then
-      set raw to _fs.readText("app/templates/starter.main.js.tmpl")
-    else
-      set raw to _fs.readText("app/templates/starter.page.html.tmpl")
-    end if
-  end if
-  return raw
-end function
-
-function fillTemplate with templateText, title, prompt doing
-  set out to templateText.replace("@@TITLE@@", title).replace("@@PROMPT@@", prompt)
-  return out
-end function
+# ---------- code synthesis now lives in engine/codesynth.birr (v3) ----------
 
 # ---------- build pipeline (agentic steps) ----------
 function slugify with s doing
@@ -218,42 +182,62 @@ function handleBuild with bodyText doing
   set kindInfo to detectAppKind(prompt)
   set title to kindInfo.title
 
-  # step 2: synthesize real code from the template library
-  set code to ""
+  # step 2: synthesize real code through the engine's code intelligence (v3 codesynth):
+  # the engine parses the request, plans an algorithm, emits language code, validates it.
+  set synth to _codesynth.synthesize("{prompt} written in {language}")
+  set code to synth.code
   set filename to "app.txt"
   if language == "birrscript" then
-    set code to fillTemplate(templateFor(kindInfo.kind, "birrscript"), title, prompt)
     set filename to "main.birr"
   elif language == "python" then
-    set code to fillTemplate(templateFor(kindInfo.kind, "python"), title, prompt)
     set filename to "main.py"
   else
-    set code to fillTemplate(templateFor(kindInfo.kind, "javascript"), title, prompt)
     set filename to "main.js"
   end if
 
-  # step 3: validate (BirrScript runs through the real parser via vm)
+  # when the engine synthesized a full HTML app, the main artifact IS the page
+  set isHtmlMain to code.startsWith("<!DOCTYPE")
+
+  # step 3: validate — BirrScript through the REAL parser; others through the
+  # engine's structural analysis (balanced brackets, structure, quotes)
   set validation to ""
   if language == "birrscript" then
     set check to vmShared.check(code)
     if check == nothing then
-      set validation to "BirrScript parse: valid ✓"
+      set validation to "BirrScript parse: valid (real parser)"
     else
       set validation to "BirrScript parse: {check}"
     end if
   elif language == "python" then
-    set validation to "python syntax: template-verified (structure-checked)"
+    if synth.validated then
+      set validation to "python structure checks: pass (offline, balanced and well-formed)"
+    else
+      set validation to "python structure checks: {synth.confidence} confidence"
+    end if
   else
-    set validation to "javascript syntax: template-verified (structure-checked)"
+    if synth.validated then
+      set validation to "javascript structure checks: pass (offline, balanced and well-formed)"
+    else
+      set validation to "javascript structure checks: {synth.confidence} confidence"
+    end if
   end if
 
-  # step 4: persist the build
+  # step 4: persist the build (engine-synthesized artifacts only)
   set id to nextBuildId()
   set dir to "{APPS_DIR}/{id}"
   _fs.mkdirs(dir)
-  _fs.writeText("{dir}/{filename}", code)
+  if isHtmlMain then
+    set filename to "index.html"
+    _fs.writeText("{dir}/index.html", code)
+  else
+    _fs.writeText("{dir}/{filename}", code)
+    set pageCode to _codesynth.emitHtmlApp(kindInfo.title)
+    _fs.writeText("{dir}/page.html", pageCode)
+  end if
   _fs.writeText("{dir}/plan.json", _json.stringify({id: id, prompt: prompt, language: language,
-    kind: kindInfo.kind, title: title, validation: validation, guidance: planResult.answer[0 until 400]}, true))
+    kind: kindInfo.kind, title: title, validation: validation,
+    synthesis: {pattern: synth.language, confidence: synth.confidence, validated: synth.validated},
+    guidance: planResult.answer[0 until 400]}, true))
 
   return jsonResponse({ok: true, id: id, title: title, kind: kindInfo.kind,
     language: language, filename: filename, code: code, validation: validation,

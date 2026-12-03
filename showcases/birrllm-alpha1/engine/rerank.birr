@@ -40,43 +40,33 @@ function queryPartFor with question doing
   return {part: qParts.join(" OR "), toks: qToks}
 end function
 
-function optionFtsRows with retriever, qPart, optionText, domains doing
-  # one merged FTS query per option: question OR option terms, best evidence first
-  set oToks to _text.tokenize(optionText)
-  if len(oToks) == 0 then
-    return {rows: [], oToks: oToks}
-  end if
-  set oParts to []
-  for each t in oToks do
-    oParts.push("\"{t}\"")
-  end for
-  set merged to ""
-  if len(qPart) > 0 then
-    set merged to "({qPart} OR {oParts.join(' OR ')})"
-  else
-    set merged to oParts.join(" OR ")
+function questionEvidenceRows with retriever, question, domains doing
+  # one FTS fetch per question: shared evidence set for all its options
+  set qp to queryPartFor(question)
+  if len(qp.part) == 0 then
+    return {rows: [], qToks: qp.toks}
   end if
   set rows to []
   if domains == nothing then
     set rows to retriever.conn.query(
-      """select d.domain as domain, d.body as body, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
+      """select d.domain as domain, substr(d.body, 1, 600) as body, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
          join docs d on d.id = f.rowid
-         where docs_fts match ? order by s desc limit 8""", [merged])
+         where docs_fts match ? order by s desc limit 12""", [qp.part])
   else
     set conds to []
     for each dm in domains do
       conds.push("?")
     end for
-    set params to [merged]
+    set params to [qp.part]
     for each dm in domains do
       params.push(dm)
     end for
     set rows to retriever.conn.query(
-      """select d.domain as domain, d.body as body, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
+      """select d.domain as domain, substr(d.body, 1, 600) as body, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
          join docs d on d.id = f.rowid
-         where docs_fts match ? and d.domain in ({conds.join(', ')}) order by s desc limit 8""", params)
+         where docs_fts match ? and d.domain in ({conds.join(', ')}) order by s desc limit 12""", params)
   end if
-  return {rows: rows, oToks: oToks}
+  return {rows: rows, qToks: qp.toks}
 end function
 
 function clampF with v, hi doing
@@ -89,32 +79,31 @@ function clampF with v, hi doing
   return v
 end function
 
-function optionFeatures with qToks, optionText, rows doing
-  # features from the option's evidence rows (all real retrieval signals)
+function optionFeatures with qToks, optionText, rows, docNorms doing
+  # features from the SHARED evidence set; docNorms: pre-normalized bodies (1x per question)
   set optNorm to _text.normalizeText(optionText)
   set feats to [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0]
   if len(rows) == 0 then
     return feats
   end if
-  # f1: best combined bm25 (scaled)
+  # f1: best shared bm25 (scaled)
   set feats[0] to clampF(rows[0].s / 8.0, 1.5)
-  # f2: verbatim support + f3: token coverage + f4: co-occurring docs
   set verbatim to false
   set cooc to 0
   set covHits to 0.0
-  set oTokCount to 0
-  set totalLen to 0
   set toks to _text.tokenize(optionText)
   set oTokCount to len(toks)
+  set totalLen to 0
   for each t in toks do
     set totalLen to totalLen plus len(t)
   end for
+  set ri to 0
   for each row in rows do
-    set bodyNorm to " {_text.normalizeText(row.body)} "
+    set bodyNorm to docNorms[ri]
+    set ri to ri plus 1
     if bodyNorm.contains(optNorm) then
       set verbatim to true
     end if
-    set qHit to false
     set oHit to false
     for each t in toks do
       if bodyNorm.contains(" {t} ") then
@@ -122,6 +111,7 @@ function optionFeatures with qToks, optionText, rows doing
         break
       end if
     end for
+    set qHit to false
     for each t in qToks do
       if bodyNorm.contains(" {t} ") then
         set qHit to true
@@ -131,7 +121,6 @@ function optionFeatures with qToks, optionText, rows doing
     if qHit and oHit then
       set cooc to cooc plus 1
     end if
-    # coverage: fraction of option tokens present in this doc (best doc wins)
     set docHits to 0
     for each t in toks do
       if bodyNorm.contains(" {t} ") then
@@ -150,14 +139,11 @@ function optionFeatures with qToks, optionText, rows doing
   end if
   set feats[2] to clampF(covHits, 1.0)
   set feats[3] to clampF((cooc times 1.0) / len(rows), 1.0)
-  # f5: specificity (avg option token length, scaled)
   if oTokCount > 0 then
     set feats[4] to clampF((totalLen times 1.0) / oTokCount / 12.0, 1.0)
     set feats[5] to clampF((oTokCount times 1.0) / 6.0, 1.0)
   end if
-  # f7: domain prior of best doc
   set feats[6] to DOMAIN_PRIOR.getOrDefault(rows[0].domain, 0.5)
-  # f8: option echoed inside the question (often the trap option)
   return feats
 end function
 
@@ -224,22 +210,18 @@ function evalEvidenceFallback with retriever, question, options doing
 end function
 
 function answerMcq with retriever, question, options, domains, model doing
-  set qp to queryPartFor(question)
+  set ev to questionEvidenceRows(retriever, question, domains)
+  # normalize each evidence body once per question (train/eval parity)
+  set docNorms to []
+  for each row in ev.rows do
+    docNorms.push(" {_text.normalizeText(row.body)} ")
+  end for
   set scores to []
-  set anyCombined to false
+  set anyCombined to len(ev.rows) > 0
   for each opt in options do
-    set fr to optionFtsRows(retriever, qp.part, opt.text, domains)
-    set feats to []
     set echo to optionEcho(question, opt.text)
-    if len(fr.rows) == 0 and len(qp.part) == 0 then
-      set feats to [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, echo]
-    else
-      set feats to optionFeatures(qp.toks, opt.text, fr.rows)
-      set feats[7] to echo
-    end if
-    if len(fr.rows) > 0 then
-      set anyCombined to true
-    end if
+    set feats to optionFeatures(ev.qToks, opt.text, ev.rows, docNorms)
+    set feats[7] to echo
     scores.push(scoreOption(model, feats, echo))
   end for
   if not anyCombined then
@@ -256,3 +238,5 @@ function answerMcq with retriever, question, options, domains, model doing
 end function
 
 # Astaghfirullaaha wa atoobu ilayh.
+
+

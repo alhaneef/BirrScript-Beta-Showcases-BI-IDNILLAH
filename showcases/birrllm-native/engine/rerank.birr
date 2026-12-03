@@ -59,7 +59,7 @@ function optionFtsRows with retriever, qPart, optionText, domains doing
   set rows to []
   if domains == nothing then
     set rows to retriever.conn.query(
-      """select d.domain as domain, d.body as body, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
+      """select d.domain as domain, substr(d.body, 1, 600) as body, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
          join docs d on d.id = f.rowid
          where docs_fts match ? order by s desc limit 8""", [merged])
   else
@@ -72,7 +72,7 @@ function optionFtsRows with retriever, qPart, optionText, domains doing
       params.push(dm)
     end for
     set rows to retriever.conn.query(
-      """select d.domain as domain, d.body as body, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
+      """select d.domain as domain, substr(d.body, 1, 600) as body, (-bm25(docs_fts, 2.0, 1.0)) as s from docs_fts f
          join docs d on d.id = f.rowid
          where docs_fts match ? and d.domain in ({conds.join(', ')}) order by s desc limit 8""", params)
   end if

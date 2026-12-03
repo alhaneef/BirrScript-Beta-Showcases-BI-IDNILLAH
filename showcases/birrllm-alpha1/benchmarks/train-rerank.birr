@@ -16,6 +16,7 @@
 import all from "../engine/birrllm.birr"
 import _train from "../engine/train.birr"
 import _rerank from "../engine/rerank.birr"
+import _text2 from "../engine/text.birr"
 import _json from "std/json"
 import _fs from "std/fs"
 import _env from "std/env"
@@ -82,14 +83,20 @@ set computed to 0
 set qIdx to 0
 for each qd in questions do
   set qp to _rerank.queryPartFor(qd.question)
-  set groupId to "{qd.dataset}|{qd.question[0 until 60]}"
+  set questionHead to qd.question[0 until 60]
+  set groupId to "{qd.dataset}|{questionHead}"
+  set ev to _rerank.questionEvidenceRows(engine.retriever, qd.question, nothing)
+  set docNorms to []
+  for each row in ev.rows do
+    docNorms.push(" {_text2.normalizeText(row.body)} ")
+  end for
   set j to 0
   for each optText in qd.options do
-    set key to "{groupId}|{optText[0 until 40]}|{j}"
+    set optHead to optText[0 until 40]
+    set key to "{groupId}|{optHead}|{j}"
     set rec to cache.getOrDefault(key, nothing)
     if rec == nothing then
-      set fr to _rerank.optionFtsRows(engine.retriever, qp.part, optText, nothing)
-      set feats to _rerank.optionFeatures(qp.toks, optText, fr.rows)
+      set feats to _rerank.optionFeatures(ev.qToks, optText, ev.rows, docNorms)
       set echo to _rerank.optionEcho(qd.question, optText)
       set feats[7] to echo
       set y to 0
@@ -133,16 +140,19 @@ set evalCount to int(len(questions) / 10)
 set evalSet to {}
 set k to 0
 while k < evalCount do
-  evalSet.put("{order[k]}", true)
+  set oidx to order[k]
+  evalSet.put("{oidx}", true)
   set k to k plus 1
 end while
 set qIdx2 to 0
 for each qd in questions do
   set isEval to evalSet.getOrDefault("{qIdx2}", nothing) != nothing
-  set groupId to "{qd.dataset}|{qd.question[0 until 60]}"
+  set questionHead to qd.question[0 until 60]
+  set groupId to "{qd.dataset}|{questionHead}"
   set j2 to 0
   for each optText in qd.options do
-    set key to "{groupId}|{optText[0 until 40]}|{j2}"
+    set optHead to optText[0 until 40]
+    set key to "{groupId}|{optHead}|{j2}"
     set rec to cache.getOrDefault(key, nothing)
     if rec != nothing then
       if isEval then

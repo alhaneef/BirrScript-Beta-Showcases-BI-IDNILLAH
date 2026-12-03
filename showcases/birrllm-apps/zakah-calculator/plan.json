@@ -1,9 +1,14 @@
 {
-  "id": "app-4-37957",
-  "prompt": "Build me a zakah calculator app for my savings",
+  "id": "app-2-65926",
+  "prompt": "Build me a zakah calculator app that computes zakat due on wealth above the nisab",
   "language": "birrscript",
   "kind": "zakat",
   "title": "Zakah Calculator",
-  "validation": "BirrScript parse: valid ✓",
-  "guidance": "I could not ground this answer confidently in my knowledge sources, so I will not invent details. Here is what is closest in my sources, and I clearly mark it as incomplete.\n\nI have no grounded snippet for that task in my coding sources yet. Describe the inputs and outputs and I will try the BirrScript/Python pattern I do know, honestly marked as unverified."
+  "validation": "BirrScript parse: valid (real parser)",
+  "synthesis": {
+    "pattern": "birrscript",
+    "confidence": 0.9,
+    "validated": true
+  },
+  "guidance": "Task understood: app in birrscript — Zakat calculation (2.5 percent above nisab) (\"The user wants to build: Build me a zakah calculator app that computes zakat due on wealth above the nisab. What should this app include?\").\nPlan: initialize nisab, then branch on wealth < nisab, then initialize due, then return due.\n```birrscript\nfunction userWantsMe with wealth, goldPricePerGram doing\n  set nisab "
 }

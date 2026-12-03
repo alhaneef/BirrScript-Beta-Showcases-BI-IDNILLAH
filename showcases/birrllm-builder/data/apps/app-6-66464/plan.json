@@ -1,0 +1,14 @@
+{
+  "id": "app-6-66464",
+  "prompt": "Build a unit converter app",
+  "language": "python",
+  "kind": "converter",
+  "title": "Unit Converter",
+  "validation": "python structure checks: pass (offline, balanced and well-formed)",
+  "synthesis": {
+    "pattern": "python",
+    "confidence": 0.9,
+    "validated": true
+  },
+  "guidance": "Task understood: app in birrscript — Unit converter (table lookup plus temperature) (\"The user wants to build: Build a unit converter app. What should this app include?\").\nPlan: executes the requested app logic directly.\n```birrscript\nset TABLE to { \"km to mi\": 0.621371, \"mi to km\": 1.609344, \"kg to lb\": 2.204623, \"lb to kg\": 0.453592 }\n\nfunction convert with value, fromUnit, toUnit doing\n  set ke"
+}

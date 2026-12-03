@@ -1,0 +1,14 @@
+{
+  "id": "app-4-66306",
+  "prompt": "Build a daily habits tracker app where I add habits and mark them done",
+  "language": "javascript",
+  "kind": "todo",
+  "title": "Daily Tasks & Habits Tracker",
+  "validation": "javascript structure checks: pass (offline, balanced and well-formed)",
+  "synthesis": {
+    "pattern": "javascript",
+    "confidence": 0.9,
+    "validated": true
+  },
+  "guidance": "Task understood: app in birrscript — Single-file offline web app (\"The user wants to build: Build a daily habits tracker app where I add habits and mark them done. What should this app include?\").\nPlan: executes the requested app logic directly.\n```birrscript\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n"
+}
