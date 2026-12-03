@@ -10,6 +10,7 @@
 # Astaghfirullaaha wa atoobu ilayh.
 
 import _text from "../engine/text.birr"
+import _rerank from "../engine/rerank.birr"
 
 function optionEvidenceScore with optionText, evidenceText doing
   # how strongly the retrieved evidence supports this option (token coverage)
@@ -142,6 +143,14 @@ function answerMcqIn with retriever, question, options, domains doing
   return {choice: best, grounded: anyCombined, topScore: scores[best], optionScores: scores}
 end function
 
+function answerMcqChoose with engine, question, options, domains doing
+  # learned reranker when the engine carries trained weights; heuristic otherwise
+  if engine.model != nothing then
+    return _rerank.answerMcq(engine.retriever, question, options, domains, engine.model)
+  end if
+  return answerMcqIn(engine.retriever, question, options, domains)
+end function
+
 function evalMcqDataset with engine, filePath, limitN defaulting to 0, parserRef doing
   return evalMcqIn(engine, filePath, limitN, parserRef, nothing)
 end function
@@ -172,7 +181,7 @@ function evalMcqIn with engine, filePath, limitN, parserRef, domains doing
       set skipped to skipped plus 1
       continue
     end if
-    set r to answerMcqIn(engine.retriever, item.question, item.options, domains)
+    set r to answerMcqChoose(engine, item.question, item.options, domains)
     set total to total plus 1
     if r.grounded then
       set grounded to grounded plus 1

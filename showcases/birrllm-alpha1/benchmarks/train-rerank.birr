@@ -135,7 +135,7 @@ set k to 0
 while k < evalCount do
   evalSet.put("{order[k]}", true)
   set k to k plus 1
-end for
+end while
 set qIdx2 to 0
 for each qd in questions do
   set isEval to evalSet.getOrDefault("{qIdx2}", nothing) != nothing

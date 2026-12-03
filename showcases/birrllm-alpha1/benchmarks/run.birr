@@ -257,13 +257,16 @@ function runGsm8k with engine, file, limitN doing
       continue
     end if
     set total to total plus 1
-    # engine path: the engine's real math interface (deterministic calculator)
-    set mres to _tools.extractMathExpr(item.question)
+    # engine path: real word-problem reasoning first, then the direct calculator
     set ans to ""
-    if mres.ok then
-      set ans to _tools.formatNumber(mres.value)
+    set mres to engine.answerMathProblem(item.question)
+    if mres != nothing and mres.ok != false then
+      set ans to mres.answer
     else
-      set ans to ""
+      set c2 to _tools.extractMathExpr(item.question)
+      if c2.ok then
+        set ans to _tools.formatNumber(c2.value)
+      end if
     end if
     # extract last number in the answer as the engine's final answer
     set lastNum to ""
